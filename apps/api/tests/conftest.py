@@ -29,10 +29,14 @@ def engine():
         WeatherObservation,
     )
     from src.models.user import User  # noqa: F401
-    db_path = "./test_racemind.db"
-    if os.path.exists(db_path):
-        os.remove(db_path)
-    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    test_db_url = os.environ.get("TEST_DATABASE_URL")
+    if test_db_url:
+        engine = create_engine(test_db_url, pool_pre_ping=True)
+    else:
+        db_path = "./test_racemind.db"
+        if os.path.exists(db_path):
+            os.remove(db_path)
+        engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     print("TABLES REGISTERED:", Base.metadata.tables.keys())
     Base.metadata.create_all(bind=engine)
     yield engine

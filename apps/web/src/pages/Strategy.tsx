@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Crosshair, Flag, Timer, Wrench, AlertTriangle } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const getAuthHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' });
 
 interface StrategyEvent {
   event_type: 'STINT_START' | 'PIT_STOP' | 'RACE_CONTROL' | 'LAP';
@@ -83,18 +84,18 @@ export default function Strategy() {
   const [pitStops, setPitStops] = useState<PitStopRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const token = localStorage.getItem('token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+
 
   useEffect(() => {
-    fetch(`${API_BASE}/events/sessions`, { headers })
+    fetch(`${API_BASE}/events/sessions`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setSessions(Array.isArray(data) ? data : []))
       .catch(() => setSessions([]));
   }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE}/drivers`, { headers })
+    fetch(`${API_BASE}/drivers`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setDrivers(Array.isArray(data) ? data : []))
       .catch(() => setDrivers([]));
@@ -104,7 +105,7 @@ export default function Strategy() {
   useEffect(() => {
     if (!selectedSession || !selectedDriver) { setTimeline(null); return; }
     setLoading(true);
-    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriver}/timeline`, { headers })
+    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriver}/timeline`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : null)
       .then(data => { setTimeline(data); setLoading(false); })
       .catch(() => { setTimeline(null); setLoading(false); });
@@ -113,7 +114,7 @@ export default function Strategy() {
   // Load stints
   useEffect(() => {
     if (!selectedSession || !selectedDriver) { setStints([]); return; }
-    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/stints?driver_id=${selectedDriver}`, { headers })
+    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/stints?driver_id=${selectedDriver}`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setStints(Array.isArray(data) ? data : []))
       .catch(() => setStints([]));
@@ -122,7 +123,7 @@ export default function Strategy() {
   // Load pit stops
   useEffect(() => {
     if (!selectedSession || !selectedDriver) { setPitStops([]); return; }
-    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/pit-stops?driver_id=${selectedDriver}`, { headers })
+    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/pit-stops?driver_id=${selectedDriver}`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setPitStops(Array.isArray(data) ? data : []))
       .catch(() => setPitStops([]));

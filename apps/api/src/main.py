@@ -3,6 +3,7 @@ import time
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from racemind_config import settings
 from racemind_schemas import HealthResponse
@@ -19,11 +20,20 @@ from src.live.ws_endpoint import router as ws_router
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("racemind.api")
 
+_is_restricted_env = settings.ENVIRONMENT in {"staging", "production"} and not settings.DEBUG
+
 app = FastAPI(
     title="RaceMind API",
     version="0.1.0",
     description="Backend API for RaceMind Motorsport Analytics & Intelligence Engine",
+    docs_url=None if _is_restricted_env else "/docs",
+    redoc_url=None if _is_restricted_env else "/redoc",
+    openapi_url=None if _is_restricted_env else "/openapi.json",
 )
+
+# 0. Trusted Host Protection (enabled when restricted hosts are configured)
+if settings.TRUSTED_HOSTS and settings.TRUSTED_HOSTS != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.TRUSTED_HOSTS)
 
 # 1. CORS Middleware
 app.add_middleware(
@@ -101,6 +111,22 @@ def health_check(db: Session = Depends(get_db)):
         },
         environment=settings.ENVIRONMENT,
     )
+
+
+@app.get("/api/v1/ready")
+def readiness_check(db: Session = Depends(get_db)):
+    """
+    Strict readiness probe returning HTTP 503 if database connectivity is unavailable.
+    """
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as e:
+        logger.error(f"Readiness probe DB check failed: {e}")
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "components": {"api": "healthy", "database": "unhealthy"}},
+        )
+    return {"status": "ready", "components": {"api": "healthy", "database": "healthy"}}
 
 
 @app.get("/api/v1/metrics")

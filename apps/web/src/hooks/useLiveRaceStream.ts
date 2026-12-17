@@ -39,6 +39,7 @@ export function useLiveRaceStream({
   const pollingTimerRef = useRef<any>(null);
   const lastSequenceRef = useRef<number>(0);
   const isComponentMounted = useRef<boolean>(true);
+  const connectRef = useRef<() => void>(() => {});
 
   // 1. Controlled HTTP Polling Fallback
   const fetchLiveDataHTTP = useCallback((targetLap?: number) => {
@@ -266,11 +267,15 @@ export function useLiveRaceStream({
       console.log(`WebSocket closed (code ${event.code}). Retrying in ${Math.round(delay)}ms...`);
       reconnectTimerRef.current = setTimeout(() => {
         if (isComponentMounted.current) {
-          connectWebSocket();
+          connectRef.current();
         }
       }, delay);
     };
   }, [sessionId, driver1, driver2]);
+
+  useEffect(() => {
+    connectRef.current = connectWebSocket;
+  }, [connectWebSocket]);
 
   // Connect on mount or session/driver change
   useEffect(() => {

@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Play, AlertOctagon, Zap, CheckCircle2, Activity, Grid, RefreshCw } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 // --- Types ---
 interface StintItem {
@@ -82,7 +82,7 @@ export default function Simulation() {
   const [selectedDriver, setSelectedDriver] = useState<number | null>(null);
   
   const token = localStorage.getItem('token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const headers = useMemo(() => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }), [token]);
 
   // Load basic data
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function Simulation() {
       .then(data => {
         const list = Array.isArray(data) ? data : [];
         setSessions(list);
-        if (list.length > 0 && !selectedSession) setSelectedSession(list[0].id);
+        if (list.length > 0) setSelectedSession((prev) => prev ?? list[0].id);
       })
       .catch(() => setSessions([]));
     fetch(`${API_BASE}/drivers`, { headers })
@@ -99,10 +99,10 @@ export default function Simulation() {
       .then(data => {
         const list = Array.isArray(data) ? data : [];
         setDrivers(list);
-        if (list.length > 0 && !selectedDriver) setSelectedDriver(list[0].id);
+        if (list.length > 0) setSelectedDriver((prev) => prev ?? list[0].id);
       })
       .catch(() => setDrivers([]));
-  }, []);
+  }, [headers]);
 
   return (
     <div className="space-y-6">
@@ -193,7 +193,7 @@ function DeterministicTab({ selectedSession, selectedDriver, setSelectedDriver, 
       .then(r => r.ok ? r.json() : [])
       .then(data => setPresets(Array.isArray(data) ? data : []))
       .catch(() => setPresets([]));
-  }, [selectedSession, selectedDriver]);
+  }, [selectedSession, selectedDriver, headers]);
 
   const handleApplyPreset = (p: PresetScenario) => {
     setScenarioName(p.name);

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, Layers, Activity, Gauge } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const getAuthHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' });
 
 interface MLModel {
   id: number;
@@ -22,12 +23,12 @@ export default function AIInsights() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'insights' | 'registry'>('insights');
 
-  const token = localStorage.getItem('token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+
 
   useEffect(() => {
     setLoading(true);
-    fetch(`${API_BASE}/models`, { headers })
+    fetch(`${API_BASE}/models`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => {
         setModels(Array.isArray(data) ? data : []);

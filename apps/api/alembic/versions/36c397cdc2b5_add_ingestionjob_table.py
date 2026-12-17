@@ -47,4 +47,5 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_ingestion_jobs_id'), table_name='ingestion_jobs')
     op.drop_index(op.f('ix_ingestion_jobs_entity_type'), table_name='ingestion_jobs')
     op.drop_table('ingestion_jobs')
+    sa.Enum(name='ingestionstatus').drop(op.get_bind(), checkfirst=True)
     # ### end Alembic commands ###

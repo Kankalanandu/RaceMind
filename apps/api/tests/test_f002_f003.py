@@ -1,25 +1,10 @@
 import datetime
 
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from src.database import Base
 from src.live.service import live_race_service
 from src.models.core import Circuit, Driver, Season
 from src.models.event import Race
 from src.models.event import Session as RaceSession
 from src.models.telemetry import TelemetryRecord
-
-
-@pytest.fixture
-def db_session():
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    Session = sessionmaker(bind=engine)
-    session = Session()
-    yield session
-    session.close()
 
 
 def test_telemetry_comparison_fallback_and_provenance(db_session):
@@ -87,7 +72,7 @@ def test_telemetry_comparison_fallback_and_provenance(db_session):
 
 
 def test_circuit_length_f003(db_session):
-    circuit = Circuit(name="Test Circuit", length_meters=None, source="test")
+    circuit = Circuit(name="Test Circuit 2", length_meters=None, source="test")
     db_session.add(circuit)
     season = Season(year=2024, source="test")
     db_session.add(season)

@@ -1,22 +1,31 @@
-# Production Readiness Report — RaceMind
+# Production Readiness Report — RaceMind (`v1.0.0` Release Preparation)
 
-## Final Assessment: **RELEASE READY WITH KNOWN LIMITATIONS**
+## Final Release Assessment: **B. RELEASE APPROVAL RECOMMENDED WITH ACCEPTED LIMITATIONS**
 
-All code-level, schema-migration, test-suite, lint, build, and local runtime blockers identified during Phase 17, Phase 17.1, and the initial Phase 18 gate have been resolved and verified.
+**Baseline Release Candidate Preserved:** `v1.0.0-rc1` (`cf5974e`)  
+**Validation Date:** 2026-12-17  
 
-### Verified Checks (Evidence Summary)
-1. **Backend Automated Test Suite**: `97 passed` (`venv\Scripts\pytest.exe tests/ --tb=short -q` in `apps/api`), zero failed tests, zero project deprecation warnings.
-2. **Database Migrations & Schema Parity**: `alembic upgrade head` (base → `7afefdf6c436`), `alembic downgrade` / re-upgrade, and `alembic check` (`No new upgrade operations detected`) all pass cleanly. Missing `entries`, `entry_drivers`, `championships.{configuration,capabilities}`, and `data_sources.{capabilities,supported_championships}` DDL operations were restored in migration `7afefdf6c436`.
-3. **Backend Code Quality**: `ruff check src tests` passes with `0 errors`. `pyproject.toml` configures `pythonpath = ["."]` for zero-setup pytest execution.
-4. **Frontend Lint, TypeScript & Production Bundle**: `oxlint` passes with `0 errors` (35 React hook/compiler warnings); `tsc -b && vite build` succeeds in `907ms` with route-level code splitting (largest chunk `294.82 kB`).
-5. **Live API, Auth & RBAC Smoke Test**: Started `uvicorn src.main:app` against migrated SQLite (`ENVIRONMENT=test`) and verified `/api/v1/health` (`200`), `/api/v1/metrics` (`200`), `/api/v1/auth/login` (`200`, JWT issued), `/api/v1/championships` (`200`), `/api/v1/admin/overview` (`401` unauthenticated, `200` superuser), `/api/v1/drivers/` (`200`), `/api/v1/events/seasons` (`200`), and `/api/v1/models` (`200`).
-6. **Data Integrity & Domain Invariants**:
-   - ML `FeatureExtractor` enforces temporal cutoff (`start_time` when available, `round_number` fallback) preventing current/future race leakage.
-   - Live telemetry comparison returns `UNAVAILABLE` / `UNKNOWN` when real/demo telemetry or circuit length metadata is missing (no synthetic sine-wave fallback).
-   - `TyreDegradationEstimator` reads championship configuration and returns `-1` (`INSUFFICIENT DATA`) when unconfigured.
-7. **Version Control**: Git repository initialized with `.gitignore`, clean release commit, and tag `v1.0.0-rc1`.
+All core operational, data-integrity, PostgreSQL, Docker containerization, backend/frontend regression, OpenF1 retry/backoff reliability, Web-to-API/DB failure-recovery, and Playwright browser E2E requirements passed with fresh execution evidence in Phase 20. Remaining non-blocking operational constraints (single-worker WebSocket state, local repository without remote GitHub Actions CI execution, container image CVE scan not executed locally, and accepted low-impact residual advisories on `python-jose`/`ecdsa`) are explicitly documented for acceptance prior to production release authorization.
 
-### Remaining Environment Limitations (Non-Code)
-- **Container Deployment (`Docker`)**: `docker` is not installed on the verification host; `infrastructure/docker/docker-compose.yml` and `apps/api/Dockerfile` could not be runtime-tested locally.
-- **PostgreSQL Runtime**: No PostgreSQL server is running on the verification host; local verification ran against SQLite (`ENVIRONMENT=test`). PostgreSQL migration execution must be verified during target staging deployment.
-- **External Live Provider**: External `OpenF1` API connectivity is not verified in offline/sandboxed CI; adapter resilience and explicit unavailable/demo state transitions were verified locally.
+---
+
+## Verification Evidence Matrix
+
+| Area | Classification | Direct Verification Evidence |
+|---|---|---|
+| **Changeset & Hygiene Review** | **VERIFIED** | [`RELEASE_CHANGESET_REVIEW.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/RELEASE_CHANGESET_REVIEW.md) — every modified/new file inspected; zero tracked `.env`, staging creds, or test artifacts. |
+| **PostgreSQL `16.16` Schema & Migrations** | **VERIFIED** | `alembic upgrade head` -> `check` -> `downgrade base` -> `upgrade head` -> `check` (`28` tables, `No new upgrade operations detected.`). |
+| **PostgreSQL `16.16` Backend Test Suite** | **VERIFIED** | `pytest tests/ --tb=short -q` against PostgreSQL `16.16`: **108 passed, 0 failed** (`18.04s`). |
+| **SQLite Backend Test Suite & Ruff** | **VERIFIED** | `pytest tests/ --tb=short -q`: **108 passed, 0 failed** (`13.00s`); `ruff check src tests`: `All checks passed!`. |
+| **Backup & Restore (`pg_dump` / `pg_restore`)** | **VERIFIED** | Disposable PostgreSQL `16.16` `pg_dump -Fc` & `pg_restore` into fresh `racemind_restored` (`RESTORED_CHAMPIONSHIP_ROWS: 1`) + persistence across `--force-recreate db`. |
+| **OpenF1 Reliability Hardening & Live Probe** | **VERIFIED** | `11/11` unit tests in [`test_openf1_reliability.py`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/tests/ingestion/test_openf1_reliability.py) (`429` `Retry-After`, `503`/timeout backoff, no `400`/`404` retry, invalid shape rejection, empty `[]`); live probe retrieved `25` meetings, `22` drivers, `123` sessions, `1236` laps, `279` weather rows (`OPENF1_RELIABILITY_REPORT.md`). |
+| **Docker Staging Stack & Non-Root Isolation** | **VERIFIED** | `docker compose config --quiet` + `docker compose build` + `up -d --wait`: `db`, `api` (`uid=999`, `--workers 1`), `web` (`uid=101`, Nginx `:8080`) all healthy (`DOCKER_VALIDATION_SUCCESS`). |
+| **Failure & Recovery Semantics (DB + Web-to-API)** | **VERIFIED** | DB stop -> `/api/v1/ready` `503`, `/api/v1/health` `degraded`, DB start -> `200`; `api` stop -> SPA `/` `200`, Nginx `/api/` fast-fails `504` (`proxy_connect_timeout 5s`) / `502` on boot, `api` start -> `/ready` `200` + login `200` (`FAILURE_RECOVERY_REPORT.md`). |
+| **Frontend Lint, TypeScript, Build & Playwright E2E** | **VERIFIED** | `oxlint`: `0` errors (`16` non-blocking warnings across `42` files); `tsc -b && vite build`: `1.06s`; Playwright headless Chromium E2E: **3 passed (`14.8s`)** against Docker Compose staging (`http://127.0.0.1:8080`). |
+| **Python & Node Dependency Security Audit** | **VERIFIED** | `npm audit`: **0 vulnerabilities**; `pip-audit`: remediated from 25 findings to **3 residual unpatched findings** (`python-jose`, `ecdsa`) documented non-exploitable under `HS256` symmetric auth (`DEPENDENCY_SECURITY_AUDIT.md`); secret scan: `0` hardcoded secrets. |
+| **WebSocket Lifecycle & Single-Worker Readiness** | **VERIFIED** | `--workers 1` preserved, query/`authenticate` JWT checks, ping/pong heartbeat, bounded queue drop-oldest backpressure, session scoping, client fallback polling (`WEBSOCKET_PRODUCTION_READINESS.md`). |
+| **GitHub Actions CI (`ci.yml`)** | **BLOCKED (Remote) / VERIFIED (Local)** | Local commands pass; remote CI **BLOCKED — REMOTE CI NOT EXECUTED** (no Git `remote` configured, push disallowed without authorization) (`CI_VERIFICATION_REPORT.md`). |
+| **Container Image CVE Scanner** | **NOT VERIFIED** | `trivy` / `grype` / `docker-scout` not available locally (`DEPENDENCY_SECURITY_AUDIT.md`). |
+| **Native Windows PostgreSQL `19.0` Auth** | **NOT TESTED** | Service `postgresql-x64-19` active on host `127.0.0.1:5432`; production target uses containerized PostgreSQL `16-alpine` on internal Docker network. |
+
+See [`KNOWN_LIMITATIONS.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/KNOWN_LIMITATIONS.md) for full details of each accepted limitation.

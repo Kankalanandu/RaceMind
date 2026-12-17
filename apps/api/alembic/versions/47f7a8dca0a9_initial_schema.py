@@ -226,4 +226,5 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_circuits_name'), table_name='circuits')
     op.drop_index(op.f('ix_circuits_id'), table_name='circuits')
     op.drop_table('circuits')
+    sa.Enum(name='dataqualitystatus').drop(op.get_bind(), checkfirst=True)
     # ### end Alembic commands ###

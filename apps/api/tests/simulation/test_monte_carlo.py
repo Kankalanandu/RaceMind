@@ -75,35 +75,65 @@ def test_monte_carlo_random_seed_reproducibility():
     assert res1[0]["total_time"] == res2[0]["total_time"]
     assert res1[0]["dnf"] == res2[0]["dnf"]
 
-def test_monte_carlo_api_lifecycle(client: TestClient):
+def test_monte_carlo_api_lifecycle(client: TestClient, db_session):
     """
-    Test the Monte Carlo API endpoints (create scenario -> start job).
+    Test the Monte Carlo API endpoints (404 on missing session, create scenario -> start job).
     """
-    # We assume test DB has a session with id=1
-    scenario_payload = {
-        "name": "Test MC Scenario",
-        "session_id": 1,
+    import datetime
+
+    from src.models.core import Circuit, Season
+    from src.models.event import Race
+    from src.models.event import Session as RaceSession
+
+    missing_payload = {
+        "name": "Missing Session MC",
+        "session_id": 999999,
         "grid_definition": [
             {
                 "driver_id": 1,
                 "base_clean_air_pace": 90.0,
                 "starting_position": 1,
-                "base_strategy": []
+                "base_strategy": [],
+            }
+        ],
+        "num_simulations": 5,
+    }
+    r_missing = client.post("/api/v1/simulations/monte-carlo/scenarios", json=missing_payload)
+    assert r_missing.status_code == 404
+
+    season = Season(year=2024, source="test")
+    circuit = Circuit(name="MC Test Circuit", length_meters=5412, source="test")
+    db_session.add_all([season, circuit])
+    db_session.flush()
+    race = Race(season_id=season.id, circuit_id=circuit.id, name="MC GP", round_number=1, date=datetime.date(2024, 3, 2), source="test")
+    db_session.add(race)
+    db_session.flush()
+    race_session = RaceSession(race_id=race.id, name="Race", source="test")
+    db_session.add(race_session)
+    db_session.commit()
+
+    scenario_payload = {
+        "name": "Test MC Scenario",
+        "session_id": race_session.id,
+        "grid_definition": [
+            {
+                "driver_id": 1,
+                "base_clean_air_pace": 90.0,
+                "starting_position": 1,
+                "base_strategy": [],
             }
         ],
         "stochastic_parameters": {
             "lap_time_std_dev": 0.1,
             "pit_stop_std_dev": 0.5,
             "tyre_deg_std_dev_multiplier": 0.1,
-            "failure_probability": 0.0
+            "failure_probability": 0.0,
         },
-        "num_simulations": 5
+        "num_simulations": 5,
     }
-    
+
     response = client.post("/api/v1/simulations/monte-carlo/scenarios", json=scenario_payload)
-    if response.status_code == 404:
-        # Might fail if session_id=1 doesn't exist due to DB state, that's okay for unit test if it fails on constraint.
-        # But let's assume we can at least hit it.
-        pass
-    
-    # We will test the happy path in a real fixture environment where session exists.
+    assert response.status_code == 200
+    data = response.json()
+    assert data["session_id"] == race_session.id
+    assert data["name"] == "Test MC Scenario"

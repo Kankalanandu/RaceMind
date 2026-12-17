@@ -98,16 +98,19 @@ def create_monte_carlo_scenario(req: MonteCarloScenarioCreate, db: Session = Dep
     grid_def = [g.model_dump() for g in req.grid_definition]
     stoch_params = req.stochastic_parameters.model_dump() if req.stochastic_parameters else {}
     
-    scenario = service.create_scenario(
-        name=req.name,
-        description=req.description,
-        session_id=req.session_id,
-        grid_definition=grid_def,
-        base_parameters=req.base_parameters,
-        stochastic_parameters=stoch_params,
-        num_simulations=req.num_simulations,
-        seed=req.seed
-    )
+    try:
+        scenario = service.create_scenario(
+            name=req.name,
+            description=req.description,
+            session_id=req.session_id,
+            grid_definition=grid_def,
+            base_parameters=req.base_parameters,
+            stochastic_parameters=stoch_params,
+            num_simulations=req.num_simulations,
+            seed=req.seed,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     return scenario
 
 @router.post("/monte-carlo/scenarios/{scenario_id}/jobs", response_model=MonteCarloJobResponse)

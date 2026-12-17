@@ -12,6 +12,8 @@ venv/
 node_modules/
 dist/
 .vite/
+test-results/
+playwright-report/
 
 # Environments & Databases
 .env

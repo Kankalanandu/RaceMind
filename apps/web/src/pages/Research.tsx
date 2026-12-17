@@ -148,7 +148,7 @@ export default function Research() {
 
   // Initial query run on mount
   useEffect(() => {
-    handleExecuteQuery();
+    api.post('/research/query', { dimension: 'driver', metric: 'total_points', group_by: 'driver' }).then(resp => { setQueryResults(resp.data.results || []); setProvenance(resp.data.provenance); }).catch(console.error);
   }, []);
 
   const maxValue = queryResults.reduce(

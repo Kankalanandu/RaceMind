@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Brain, Sparkles, TrendingUp, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const getAuthHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' });
 
 interface FeatureImpact {
   feature: string;
@@ -49,18 +50,18 @@ export default function Predictions() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  const token = localStorage.getItem('token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+
 
   // Fetch available sessions
   useEffect(() => {
-    fetch(`${API_BASE}/events/sessions`, { headers })
+    fetch(`${API_BASE}/events/sessions`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => {
         const list = Array.isArray(data) ? data : [];
         setSessions(list);
-        if (list.length > 0 && !selectedSession) {
-          setSelectedSession(list[0].id);
+        if (list.length > 0) { setSelectedSession((prev) => prev ?? list[0].id);
+
         }
       })
       .catch(() => setSessions([]));
@@ -70,7 +71,7 @@ export default function Predictions() {
   useEffect(() => {
     if (!selectedSession) return;
     setLoading(true);
-    fetch(`${API_BASE}/predictions/sessions/${selectedSession}`, { headers })
+    fetch(`${API_BASE}/predictions/sessions/${selectedSession}`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         setSummary(data);
@@ -93,7 +94,7 @@ export default function Predictions() {
     setGenerating(true);
     fetch(`${API_BASE}/predictions/sessions/${selectedSession}/generate`, {
       method: 'POST',
-      headers,
+      headers: getAuthHeaders(),
     })
       .then(r => r.ok ? r.json() : null)
       .then(data => {

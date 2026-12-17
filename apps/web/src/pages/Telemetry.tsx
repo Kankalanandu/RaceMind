@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { BarChart3, Gauge } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const getAuthHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' });
 
 interface LapRecord {
   id: number;
@@ -72,12 +73,12 @@ export default function Telemetry() {
   const [telemetryA, setTelemetryA] = useState<TelemetryData | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const token = localStorage.getItem('token');
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+
 
   // Load available sessions
   useEffect(() => {
-    fetch(`${API_BASE}/events/sessions`, { headers })
+    fetch(`${API_BASE}/events/sessions`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setSessions(Array.isArray(data) ? data : []))
       .catch(() => setSessions([]));
@@ -85,7 +86,7 @@ export default function Telemetry() {
 
   // Load available drivers
   useEffect(() => {
-    fetch(`${API_BASE}/drivers`, { headers })
+    fetch(`${API_BASE}/drivers`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => setDrivers(Array.isArray(data) ? data : []))
       .catch(() => setDrivers([]));
@@ -95,7 +96,7 @@ export default function Telemetry() {
   useEffect(() => {
     if (!selectedSession || !selectedDriverA) return;
     setLoading(true);
-    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/laps?driver_id=${selectedDriverA}`, { headers })
+    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/laps?driver_id=${selectedDriverA}`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : [])
       .then(data => { setLaps(Array.isArray(data) ? data : []); setLoading(false); })
       .catch(() => { setLaps([]); setLoading(false); });
@@ -104,7 +105,7 @@ export default function Telemetry() {
   // Load analytics for driver A
   useEffect(() => {
     if (!selectedSession || !selectedDriverA) return;
-    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriverA}/telemetry-analytics`, { headers })
+    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriverA}/telemetry-analytics`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : null)
       .then(data => setAnalyticsA(data))
       .catch(() => setAnalyticsA(null));
@@ -113,7 +114,7 @@ export default function Telemetry() {
   // Load analytics for driver B (comparison)
   useEffect(() => {
     if (!selectedSession || !selectedDriverB) { setAnalyticsB(null); return; }
-    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriverB}/telemetry-analytics`, { headers })
+    fetch(`${API_BASE}/strategy/sessions/${selectedSession}/drivers/${selectedDriverB}/telemetry-analytics`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : null)
       .then(data => setAnalyticsB(data))
       .catch(() => setAnalyticsB(null));
@@ -122,7 +123,7 @@ export default function Telemetry() {
   // Load car data for driver A
   useEffect(() => {
     if (!selectedSession || !selectedDriverA) return;
-    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/drivers/${selectedDriverA}/car-data?limit=2000`, { headers })
+    fetch(`${API_BASE}/telemetry/sessions/${selectedSession}/drivers/${selectedDriverA}/car-data?limit=2000`, { headers: getAuthHeaders() })
       .then(r => r.ok ? r.json() : null)
       .then(data => setTelemetryA(data))
       .catch(() => setTelemetryA(null));

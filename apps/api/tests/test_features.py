@@ -1,25 +1,10 @@
 from datetime import datetime
 
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from src.database import Base
 from src.ml.features import FeatureExtractor
 from src.models.core import Circuit, Driver, Season
 from src.models.event import Race
 from src.models.event import Session as RaceSession
 from src.models.result import RaceResult
-
-
-@pytest.fixture
-def db_session():
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    Session = sessionmaker(bind=engine)
-    session = Session()
-    yield session
-    session.close()
 
 
 def test_feature_extractor_avoids_leakage(db_session):

@@ -35,7 +35,8 @@ export const ChampionshipProvider: React.FC<{ children: React.ReactNode }> = ({ 
         const token = localStorage.getItem('token');
         if (!token) return;
         
-        const res = await fetch('http://localhost:8000/api/v1/championships', {
+        const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
+        const res = await fetch(`${apiBase}/championships`, {
           headers: {
             'Authorization': `Bearer ${token}`
           }

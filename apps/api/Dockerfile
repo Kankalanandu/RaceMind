@@ -1,5 +1,5 @@
 # Multi-stage production Dockerfile for RaceMind API
-FROM python:3.13-slim as builder
+FROM python:3.13-slim AS builder
 
 WORKDIR /app
 
@@ -17,19 +17,20 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY apps/api/pyproject.toml /app/apps/api/
 COPY packages /app/packages/
 
-RUN pip install --upgrade pip setuptools wheel
-RUN pip install -e /app/packages/config
-RUN pip install -e /app/packages/schemas
-RUN pip install -e /app/apps/api
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir -e /app/packages/config \
+    && pip install --no-cache-dir -e /app/packages/schemas \
+    && pip install --no-cache-dir -e /app/apps/api
 
 # Final runtime image
-FROM python:3.13-slim as runner
+FROM python:3.13-slim AS runner
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONPATH="/app/apps/api"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
@@ -50,7 +51,7 @@ WORKDIR /app/apps/api
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:8000/api/v1/health || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -f http://127.0.0.1:8000/api/v1/ready || exit 1
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 1"]

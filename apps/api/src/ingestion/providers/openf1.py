@@ -1,5 +1,9 @@
+import asyncio
 import logging
-from typing import Any, Dict, List
+import random
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any, Dict, List, Optional
 
 import httpx
 from dateutil import parser
@@ -8,10 +12,92 @@ from .base import ProviderAdapter
 
 logger = logging.getLogger(__name__)
 
+_RETRYABLE_STATUS_CODES = {429, 503}
+
+
 class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
-    def __init__(self):
+    def __init__(self, transport: Optional[httpx.AsyncBaseTransport] = None):
         self.base_url = "https://api.openf1.org/v1"
-        self.timeout = 30.0
+        self.timeout: float | httpx.Timeout = 30.0
+        self.connect_timeout: float = 10.0
+        self.max_retries: int = 3
+        self.backoff_base: float = 0.5
+        self.backoff_jitter: float = 0.25
+        self.max_backoff: float = 30.0
+        self._transport = transport
+
+    def _build_timeout(self) -> httpx.Timeout:
+        if isinstance(self.timeout, httpx.Timeout):
+            return self.timeout
+        read_timeout = float(self.timeout)
+        connect_timeout = min(read_timeout, float(self.connect_timeout))
+        return httpx.Timeout(timeout=read_timeout, connect=connect_timeout, read=read_timeout)
+
+    def _compute_retry_delay(self, attempt: int, response: Optional[httpx.Response] = None) -> float:
+        if response is not None and response.status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            if retry_after is not None:
+                try:
+                    return max(0.0, min(float(retry_after), self.max_backoff))
+                except ValueError:
+                    try:
+                        retry_dt = parsedate_to_datetime(retry_after)
+                        if retry_dt.tzinfo is None:
+                            retry_dt = retry_dt.replace(tzinfo=timezone.utc)
+                        delta = (retry_dt - datetime.now(timezone.utc)).total_seconds()
+                        return max(0.0, min(delta, self.max_backoff))
+                    except (TypeError, ValueError):
+                        pass
+        base_delay = min(self.max_backoff, self.backoff_base * (2**attempt))
+        jitter = random.uniform(0.0, max(0.0, self.backoff_jitter))
+        return min(self.max_backoff, base_delay + jitter)
+
+    async def _request_json(
+        self, path: str, params: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        url = f"{self.base_url}{path}"
+        timeout = self._build_timeout()
+        async with httpx.AsyncClient(timeout=timeout, transport=self._transport) as client:
+            for attempt in range(self.max_retries + 1):
+                try:
+                    res = await client.get(url, params=params)
+                except (httpx.TimeoutException, httpx.ConnectError) as exc:
+                    if attempt >= self.max_retries:
+                        raise
+                    delay = self._compute_retry_delay(attempt)
+                    logger.warning(
+                        "OpenF1 transient error; retrying attempt=%d/%d path=%s error=%s delay=%.2fs",
+                        attempt + 1,
+                        self.max_retries,
+                        path,
+                        type(exc).__name__,
+                        delay,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+
+                if res.status_code in _RETRYABLE_STATUS_CODES and attempt < self.max_retries:
+                    delay = self._compute_retry_delay(attempt, res)
+                    logger.warning(
+                        "OpenF1 retryable status; retrying attempt=%d/%d path=%s status=%d delay=%.2fs",
+                        attempt + 1,
+                        self.max_retries,
+                        path,
+                        res.status_code,
+                        delay,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+
+                res.raise_for_status()
+                payload = res.json()
+                if not isinstance(payload, list):
+                    raise ValueError(
+                        f"OpenF1 invalid response shape for {path}: expected list, got {type(payload).__name__}"
+                    )
+                return payload
+
+        raise RuntimeError(f"OpenF1 request exhausted retries for {path}")
 
     @property
     def provider_name(self) -> str:
@@ -26,10 +112,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         return ["telemetry", "strategy", "live_timing", "weather"]
         
     async def fetch_drivers(self) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/drivers", params={"session_key": "latest"})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/drivers", params={"session_key": "latest"})
                 
     def normalize_driver(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         code = raw_data.get("name_acronym")
@@ -45,10 +128,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_meetings(self) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/meetings", params={"year": 2024}) # Limit to 2024 for safety
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/meetings", params={"year": 2024})
             
     def normalize_meeting(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         dt = parser.parse(raw_data["date_start"])
@@ -65,15 +145,12 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_sessions(self, meeting_key: str = None) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            params = {}
-            if meeting_key:
-                params["meeting_key"] = meeting_key
-            else:
-                params["year"] = 2024
-            res = await client.get(f"{self.base_url}/sessions", params=params)
-            res.raise_for_status()
-            return res.json()
+        params: Dict[str, Any] = {}
+        if meeting_key:
+            params["meeting_key"] = meeting_key
+        else:
+            params["year"] = 2024
+        return await self._request_json("/sessions", params=params)
 
     def normalize_session(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -85,7 +162,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_results(self, session_key: str = None) -> List[Dict[str, Any]]:
-        # OpenF1 doesn't have a direct "race results" endpoint in the same way, but let's mock it or use dummy if empty
+        # OpenF1 does not expose a standalone race classification endpoint.
         return []
 
     def normalize_result(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -94,10 +171,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
     # PHASE 7 ADDITIONS
 
     async def fetch_laps(self, session_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/laps", params={"session_key": session_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/laps", params={"session_key": session_source_id})
 
     def normalize_lap(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -114,10 +188,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_stints(self, session_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/stints", params={"session_key": session_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/stints", params={"session_key": session_source_id})
 
     def normalize_stint(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -133,10 +204,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_pit_stops(self, session_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/pit", params={"session_key": session_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/pit", params={"session_key": session_source_id})
 
     def normalize_pit_stop(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -150,10 +218,10 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_telemetry(self, session_source_id: str, driver_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/car_data", params={"session_key": session_source_id, "driver_number": driver_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json(
+            "/car_data",
+            params={"session_key": session_source_id, "driver_number": driver_source_id},
+        )
 
     def normalize_telemetry(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -170,10 +238,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_race_control(self, session_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/race_control", params={"session_key": session_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/race_control", params={"session_key": session_source_id})
 
     def normalize_race_control(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         ts = None
@@ -190,10 +255,7 @@ class OpenF1Adapter(ProviderAdapter[Dict[str, Any]]):
         }
 
     async def fetch_weather(self, session_source_id: str) -> List[Dict[str, Any]]:
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            res = await client.get(f"{self.base_url}/weather", params={"session_key": session_source_id})
-            res.raise_for_status()
-            return res.json()
+        return await self._request_json("/weather", params={"session_key": session_source_id})
 
     def normalize_weather(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         ts = parser.parse(raw_data["date"]) if raw_data.get("date") else None

@@ -5,6 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from src.database import SessionLocal
+from src.models.event import Session as RaceSession
 from src.models.monte_carlo import MonteCarloJob, MonteCarloScenario
 from src.models.telemetry import Lap
 from src.simulation.engine import SimulationParameters
@@ -28,6 +29,10 @@ class MonteCarloService:
         num_simulations: int = 100,
         seed: Optional[int] = None,
     ) -> MonteCarloScenario:
+        session_obj = self.db.query(RaceSession).filter(RaceSession.id == session_id).first()
+        if not session_obj:
+            raise ValueError(f"Session {session_id} not found")
+
         scenario = MonteCarloScenario(
             name=name,
             description=description,
