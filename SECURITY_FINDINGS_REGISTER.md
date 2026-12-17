@@ -1,13 +1,13 @@
-# RaceMind — Security Findings Register (`Phase 22`)
+# RaceMind — Security Findings Register (`Phase 22 -> Phase 23 Verified`)
 
 **Date:** 2026-12-17  
-**Branch:** `security/v1.0.0-remediation` (from `release/v1.0.0-prep` @ `a6c68ef`)  
-**Scanner & Tooling:** Trivy `v0.77.0` (Vuln DB `v2`, JSON + Table + CycloneDX SBOM), `pip-audit 2.10.1`, `npm audit`  
-**Artifact Inventory:** Machine-readable JSON, human-readable CRITICAL/HIGH tables, and CycloneDX `1.x` SBOMs (`216` API components, `71` Web components, `51` Postgres components) generated and audited locally.
+**Branch:** `security/v1.0.0-remediation` (`2c7f40e`; fast-forward ready onto `release/v1.0.0-prep` @ `a6c68ef`)  
+**Scanner & Tooling (Phase 23 Re-Verified):** Trivy `v0.77.0` (Vuln DB `v2`), `pip-audit 2.10.1 --skip-editable`, `npm audit`, repository secret scan  
+**Artifact Inventory:** Machine-readable JSON, human-readable CRITICAL/HIGH tables, and CycloneDX `1.x` SBOMs (`216` API components, `71` Web components, `51` Postgres components) audited locally.
 
 ---
 
-## 1. Baseline vs. Final Security Posture Comparison
+## 1. Baseline vs. Final Security Posture Comparison (Re-Verified in Phase 23)
 
 | Surface / Artifact | Phase 21 Baseline (`a6c68ef`) | Phase 22 Final (After Remediation) | Net Delta |
 |---|---|---|---|
@@ -67,4 +67,15 @@ After `apt-get upgrade -y`, `0 CRITICAL` and `57 HIGH` Debian `13.8` (`trixie`) 
 
 | Package | Installed Version | Fixed Version | Severity & CVEs | Reachability & Controls | Classification |
 |---|---|---|---|---|---|
-| `stdlib` (`/usr/local/bin/gosu`) | `v1.24.6` | Go `1.24.13+` / `1.26.x` | **1 CRITICAL** (`CVE-2025-68121`: `crypto/tls` session resumption) + **30 HIGH** (`CVE-2025-61726..CVE-2026-111943`) | Upstream binary bundled in official Docker `postgres:16-alpine`. Only runs once at container init to exec `su-exec`/drop privileges to `postgres`; `gosu` performs zero TLS handshakes or network I/O, and `db` has zero public host port exposure (`racemind_internal` only). | **NOT EXPLOITABLE WITH EVIDENCE** / **ACCEPTED WITH EVIDENCE** |
+| `stdlib` (`/usr/local/bin/gosu`) | `v1.24.6` | Go `1.24.13+` / `1.26.x` | **1 CRITICAL** (`CVE-2025-68121`: `crypto/tls` session resumption) + **30 HIGH** (`CVE-2025-61726..CVE-2026-111943`) | Upstream binary bundled in official Docker `postgres:16-alpine`. Only runs once at container init to exec `su-exec`/drop privileges to `postgres`; `gosu` performs zero TLS handshakes or network I/O, and `db` has zero public host port exposure (`racemind_internal` only). | **NOT APPLICABLE WITH EVIDENCE** / **REQUIRES OWNER ACCEPTANCE** (if self-hosting) |
+
+> **Managed PostgreSQL Note (Phase 23 Review):** Adopting **Managed PostgreSQL 16** (recommended in [`PHASE_23_DEPLOYMENT_HANDOFF.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/PHASE_23_DEPLOYMENT_HANDOFF.md)) removes the `postgres:16-alpine` container (`gosu`) from production completely. However, managed PostgreSQL does **not** automatically solve all database security risks: operators must still enforce VPC-private ingress allowlisting, TLS (`sslmode=require`), least-privilege database roles, strong rotated credentials, encryption at rest, and verified restore testing (`pg_restore`).
+
+---
+
+## 3. Phase 23 Re-Scan Summary (`2026-12-17`)
+
+- **Trivy `v0.77.0`:** `docker-api:latest`: `378` (`0 CRITICAL`, `62 HIGH`, `125 MEDIUM`, `166 LOW`, `25 UNKNOWN` — `57` upstream-unfixed Debian `13.8` + `5` `python:3.13-slim` base SBOM metadata `PkgPath=None`, zero runtime Python CVEs); `docker-web:latest`: **`0`**; `postgres:16-alpine`: `69` (`1 CRITICAL`, `30 HIGH`, `34 MEDIUM`, `4 LOW`). All remaining `api` and `postgres` findings require formal owner exception acceptance in [`OWNER_RELEASE_APPROVAL_REGISTER.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/OWNER_RELEASE_APPROVAL_REGISTER.md).
+- **`pip-audit --skip-editable`:** `No known vulnerabilities found` (`0`).
+- **`npm audit`:** `found 0 vulnerabilities` (`0`).
+- **Secret Scan:** `0` hardcoded secrets across `apps/`, `packages/`, `infrastructure/`, `.github/`.

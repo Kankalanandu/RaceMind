@@ -1,0 +1,21 @@
+# RaceMind — Owner Release Approval Register (`v1.0.0`)
+
+**Date:** 2026-12-17  
+**Current Branch:** `security/v1.0.0-remediation` (`2c7f40e`) -> ready for clean fast-forward merge into `release/v1.0.0-prep` (`a6c68ef`), preserving `v1.0.0-rc1` (`cf5974e`).
+
+> **Governance Rule:** None of the decisions below may be inferred or executed autonomously. Explicit owner confirmation is required for every item prior to execution.
+
+| # | Decision Item Required from Owner | Details / Options Verified | Owner Decision / Input Needed | Status |
+|---|---|---|---|---|
+| 1 | **Acceptance of Remaining Security Exceptions** | (a) `racemind-api`: `57` unfixed Debian `13.8` OS HIGH CVEs (`FixedVersion: none`) + `5` upstream `python:3.13-slim` SBOM metadata (`PkgPath=None`) (`0 CRITICAL`, `pip-audit = 0`). (b) `postgres:16-alpine`: `CVE-2025-68121` (`CRITICAL`) + `30 HIGH` in upstream `gosu` (`v1.24.6`, inapplicable if Managed PostgreSQL is chosen). | Written acceptance of documented exceptions in [`SECURITY_FINDINGS_REGISTER.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/SECURITY_FINDINGS_REGISTER.md). | **PENDING OWNER** |
+| 2 | **Approve Merge (`security/v1.0.0-remediation` -> `release/v1.0.0-prep`)** | Conflict-free fast-forward merge verified (`git merge-tree` exit 0); includes `PyJWT 2.15.1` migration, Alpine `3.23` `0`-CVE Nginx image, and CI security gates. | Explicit "Approved to merge `security/v1.0.0-remediation` into `release/v1.0.0-prep`" (and separate approval later to PR merge to `master`). | **PENDING OWNER** |
+| 3 | **GitHub Repository URL** | `git remote -v` is currently empty. An empty GitHub repository URL (`https://...` or `git@github.com:...`) is needed. | Owner creates GitHub repo and supplies URL. | **PENDING OWNER** |
+| 4 | **Authorize Adding Git Remote** | Authorize executing `git remote add origin <URL>`. | Explicit approval to configure `origin`. | **PENDING OWNER** |
+| 5 | **Authorize Pushing Approved Branches (`master`, `release/v1.0.0-prep`, `v1.0.0-rc1`)** | Required before remote GitHub Actions CI (`.github/workflows/ci.yml`) can run. | Explicit approval to run `git push` (with local Git auth already configured). | **PENDING OWNER** |
+| 6 | **Hosting Provider Selection** | Recommended: **DigitalOcean (`BLR1` Bangalore)**. Alternatives evaluated in [`HOSTING_PROVIDER_COMPARISON.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/HOSTING_PROVIDER_COMPARISON.md): AWS (`ap-south-1`), Azure (`Central India`), GCP (`asia-south1`), Render/Railway (Singapore). | Owner confirms hosting provider & region. | **PENDING OWNER** |
+| 7 | **Monthly Hosting Budget Approval** | Recommended DigitalOcean `BLR1` Droplet + Managed PG: `~$27–$39/mo` (`4 GB` Droplet + `1 GB` PG = `$39/mo`; single-Droplet self-hosted DB Compose = `$12–$24/mo`). AWS equivalent `~$45–$85/mo`. | Owner confirms approved monthly budget tier. | **PENDING OWNER** |
+| 8 | **Managed vs. Self-Hosted PostgreSQL 16** | **Managed PostgreSQL 16** (`~$15–$30/mo`, PITR, removes self-hosted `gosu` container) vs. **Self-Hosted `postgres:16-alpine`** (`docker-compose.production.yml` + manual off-host cron `pg_dump`). Includes acceptance of `RPO`/`RTO` proposals (`<=5m`/`<=30m` Managed vs `<=24h`/`<=60m` Compose). | Owner confirms database architecture & `RPO`/`RTO` targets. | **PENDING OWNER** |
+| 9 | **Production Domain Name & DNS** | Required for Let's Encrypt TLS (`https://`/`wss://`), `CORS_ORIGINS`, and `TRUSTED_HOSTS`. | Owner supplies domain name and manages DNS `A`/`AAAA` records. | **PENDING OWNER** |
+| 10 | **Production Secret Management Approach** | Single-host `/etc/racemind/prod.env` (`chmod 0600`, out-of-tree) vs. Cloud Secrets Manager / GitHub Environment secrets. | Owner confirms secret storage & rotation owner. | **PENDING OWNER** |
+| 11 | **Approval to Create Immutable `v1.0.0` Tag** | Create annotated `v1.0.0` tag after remote CI turns green (`v1.0.0-rc1` preserved intact). | Explicit "Approved to create tag `v1.0.0`". | **PENDING OWNER** |
+| 12 | **Approval for Public Production Deployment** | Final authorization to provision infrastructure and launch public traffic after staging/smoke verification. | Explicit "Approved for public deployment". | **PENDING OWNER** |
