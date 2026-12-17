@@ -1,0 +1,21 @@
+[
+  {"session_key": 9476, "driver_number": 1, "lap_number": 1, "lap_duration": 96.541, "duration_sector_1": 30.211, "duration_sector_2": 33.820, "duration_sector_3": 32.510, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 2, "lap_duration": 95.120, "duration_sector_1": 29.540, "duration_sector_2": 33.410, "duration_sector_3": 32.170, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 3, "lap_duration": 94.880, "duration_sector_1": 29.410, "duration_sector_2": 33.320, "duration_sector_3": 32.150, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 4, "lap_duration": 94.750, "duration_sector_1": 29.380, "duration_sector_2": 33.250, "duration_sector_3": 32.120, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 5, "lap_duration": 94.690, "duration_sector_1": 29.350, "duration_sector_2": 33.210, "duration_sector_3": 32.130, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 17, "lap_duration": 115.420, "duration_sector_1": 29.400, "duration_sector_2": 33.300, "duration_sector_3": 52.720, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 18, "lap_duration": 96.250, "duration_sector_1": 31.850, "duration_sector_2": 32.800, "duration_sector_3": 31.600, "is_pit_out_lap": true},
+  {"session_key": 9476, "driver_number": 1, "lap_number": 39, "lap_duration": 92.608, "duration_sector_1": 28.752, "duration_sector_2": 32.410, "duration_sector_3": 31.446, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 11, "lap_number": 1, "lap_duration": 98.110, "duration_sector_1": 31.100, "duration_sector_2": 34.200, "duration_sector_3": 32.810, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 11, "lap_number": 2, "lap_duration": 95.890, "duration_sector_1": 29.800, "duration_sector_2": 33.650, "duration_sector_3": 32.440, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 11, "lap_number": 3, "lap_duration": 95.420, "duration_sector_1": 29.620, "duration_sector_2": 33.510, "duration_sector_3": 32.290, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 55, "lap_number": 1, "lap_duration": 98.650, "duration_sector_1": 31.400, "duration_sector_2": 34.350, "duration_sector_3": 32.900, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 55, "lap_number": 2, "lap_duration": 96.110, "duration_sector_1": 29.900, "duration_sector_2": 33.720, "duration_sector_3": 32.490, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 16, "lap_number": 1, "lap_duration": 97.450, "duration_sector_1": 30.800, "duration_sector_2": 34.050, "duration_sector_3": 32.600, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 16, "lap_number": 2, "lap_duration": 95.720, "duration_sector_1": 29.750, "duration_sector_2": 33.580, "duration_sector_3": 32.390, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 4, "lap_number": 1, "lap_duration": 99.200, "duration_sector_1": 31.800, "duration_sector_2": 34.500, "duration_sector_3": 32.900, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 4, "lap_number": 2, "lap_duration": 96.340, "duration_sector_1": 30.010, "duration_sector_2": 33.800, "duration_sector_3": 32.530, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 44, "lap_number": 1, "lap_duration": 99.850, "duration_sector_1": 32.100, "duration_sector_2": 34.700, "duration_sector_3": 33.050, "is_pit_out_lap": false},
+  {"session_key": 9476, "driver_number": 44, "lap_number": 2, "lap_duration": 96.650, "duration_sector_1": 30.120, "duration_sector_2": 33.950, "duration_sector_3": 32.580, "is_pit_out_lap": false}
+]

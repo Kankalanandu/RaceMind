@@ -1,0 +1,12 @@
+[
+  {"session_key": 9476, "driver_number": 1, "date": "2024-03-02T15:05:00.000000+00:00", "speed": 315, "throttle": 100, "brake": 0, "rpm": 11800, "n_gear": 8, "drs": 0},
+  {"session_key": 9476, "driver_number": 1, "date": "2024-03-02T15:05:00.200000+00:00", "speed": 320, "throttle": 100, "brake": 0, "rpm": 11950, "n_gear": 8, "drs": 0},
+  {"session_key": 9476, "driver_number": 1, "date": "2024-03-02T15:05:00.400000+00:00", "speed": 220, "throttle": 0, "brake": 100, "rpm": 9500, "n_gear": 5, "drs": 0},
+  {"session_key": 9476, "driver_number": 1, "date": "2024-03-02T15:05:00.600000+00:00", "speed": 115, "throttle": 0, "brake": 80, "rpm": 7200, "n_gear": 3, "drs": 0},
+  {"session_key": 9476, "driver_number": 1, "date": "2024-03-02T15:05:00.800000+00:00", "speed": 135, "throttle": 60, "brake": 0, "rpm": 8400, "n_gear": 3, "drs": 0},
+  {"session_key": 9476, "driver_number": 16, "date": "2024-03-02T15:05:00.000000+00:00", "speed": 312, "throttle": 100, "brake": 0, "rpm": 11750, "n_gear": 8, "drs": 0},
+  {"session_key": 9476, "driver_number": 16, "date": "2024-03-02T15:05:00.200000+00:00", "speed": 318, "throttle": 100, "brake": 0, "rpm": 11900, "n_gear": 8, "drs": 0},
+  {"session_key": 9476, "driver_number": 16, "date": "2024-03-02T15:05:00.400000+00:00", "speed": 215, "throttle": 0, "brake": 100, "rpm": 9400, "n_gear": 5, "drs": 0},
+  {"session_key": 9476, "driver_number": 16, "date": "2024-03-02T15:05:00.600000+00:00", "speed": 112, "throttle": 0, "brake": 85, "rpm": 7100, "n_gear": 3, "drs": 0},
+  {"session_key": 9476, "driver_number": 16, "date": "2024-03-02T15:05:00.800000+00:00", "speed": 132, "throttle": 55, "brake": 0, "rpm": 8300, "n_gear": 3, "drs": 0}
+]

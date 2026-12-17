@@ -1,0 +1,30 @@
+[
+  {
+    "session_key": 9476,
+    "date": "2024-03-02T15:00:00+00:00",
+    "category": "Flag",
+    "message": "GREEN FLAG - TRACK CLEAR",
+    "lap_number": 1
+  },
+  {
+    "session_key": 9476,
+    "date": "2024-03-02T15:02:30+00:00",
+    "category": "Flag",
+    "message": "YELLOW IN SECTOR 1",
+    "lap_number": 2
+  },
+  {
+    "session_key": 9476,
+    "date": "2024-03-02T15:03:15+00:00",
+    "category": "Flag",
+    "message": "TRACK CLEAR",
+    "lap_number": 2
+  },
+  {
+    "session_key": 9476,
+    "date": "2024-03-02T16:35:00+00:00",
+    "category": "Flag",
+    "message": "CHEQUERED FLAG",
+    "lap_number": 57
+  }
+]

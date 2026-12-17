@@ -1,0 +1,22 @@
+[
+  {"id": 1, "code": "VER", "first_name": "Max", "last_name": "Verstappen", "nationality": "Dutch"},
+  {"id": 11, "code": "PER", "first_name": "Sergio", "last_name": "Perez", "nationality": "Mexican"},
+  {"id": 16, "code": "LEC", "first_name": "Charles", "last_name": "Leclerc", "nationality": "Monegasque"},
+  {"id": 55, "code": "SAI", "first_name": "Carlos", "last_name": "Sainz", "nationality": "Spanish"},
+  {"id": 4, "code": "NOR", "first_name": "Lando", "last_name": "Norris", "nationality": "British"},
+  {"id": 81, "code": "PIA", "first_name": "Oscar", "last_name": "Piastri", "nationality": "Australian"},
+  {"id": 44, "code": "HAM", "first_name": "Lewis", "last_name": "Hamilton", "nationality": "British"},
+  {"id": 63, "code": "RUS", "first_name": "George", "last_name": "Russell", "nationality": "British"},
+  {"id": 14, "code": "ALO", "first_name": "Fernando", "last_name": "Alonso", "nationality": "Spanish"},
+  {"id": 18, "code": "STR", "first_name": "Lance", "last_name": "Stroll", "nationality": "Canadian"},
+  {"id": 22, "code": "TSU", "first_name": "Yuki", "last_name": "Tsunoda", "nationality": "Japanese"},
+  {"id": 3, "code": "RIC", "first_name": "Daniel", "last_name": "Ricciardo", "nationality": "Australian"},
+  {"id": 23, "code": "ALB", "first_name": "Alexander", "last_name": "Albon", "nationality": "Thai"},
+  {"id": 2, "code": "SAR", "first_name": "Logan", "last_name": "Sargeant", "nationality": "American"},
+  {"id": 27, "code": "HUL", "first_name": "Nico", "last_name": "Hulkenberg", "nationality": "German"},
+  {"id": 20, "code": "MAG", "first_name": "Kevin", "last_name": "Magnussen", "nationality": "Danish"},
+  {"id": 10, "code": "GAS", "first_name": "Pierre", "last_name": "Gasly", "nationality": "French"},
+  {"id": 31, "code": "OCO", "first_name": "Esteban", "last_name": "Ocon", "nationality": "French"},
+  {"id": 77, "code": "BOT", "first_name": "Valtteri", "last_name": "Bottas", "nationality": "Finnish"},
+  {"id": 24, "code": "ZHO", "first_name": "Guanyu", "last_name": "Zhou", "nationality": "Chinese"}
+]
