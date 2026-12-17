@@ -79,3 +79,14 @@ After `apt-get upgrade -y`, `0 CRITICAL` and `57 HIGH` Debian `13.8` (`trixie`) 
 - **`pip-audit --skip-editable`:** `No known vulnerabilities found` (`0`).
 - **`npm audit`:** `found 0 vulnerabilities` (`0`).
 - **Secret Scan:** `0` hardcoded secrets across `apps/`, `packages/`, `infrastructure/`, `.github/`.
+
+
+---
+
+## 4. Phase 24A Owner Security Exception Acceptance (`2026-12-17`)
+
+- **Owner Approval Status:** **APPROVED (`APR-01`)** on `2026-12-17` via explicit Phase 24 / Phase 24A (Revised Authorization), recorded in [`OWNER_RELEASE_APPROVAL_REGISTER.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/OWNER_RELEASE_APPROVAL_REGISTER.md).
+- **Accepted Residual Risk Scope (Findings Remain Technically Present):**
+  1. **Backend API (`racemind-api`):** `57` unfixed Debian `13.8` OS `HIGH` findings (`FixedVersion: none`) and `5` upstream `python:3.13-slim` base SBOM metadata `HIGH` findings (`PkgPath=None`). (`0` `CRITICAL` findings; `pip-audit --skip-editable` reports `0` Python runtime CVEs.)
+  2. **PostgreSQL (`postgres:16-alpine`):** `CVE-2025-68121` (`CRITICAL`) and `30` `HIGH` findings in upstream `/usr/local/bin/gosu` (`Go v1.24.6`).
+- **Disposition Note:** Technical findings and severities above are preserved unaltered without suppression, deletion, or reclassification. They remain active until resolved by upstream Debian/Go image updates or eliminated from the production stack by selecting Managed PostgreSQL (`APR-08`).
