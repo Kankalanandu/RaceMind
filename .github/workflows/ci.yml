@@ -128,13 +128,69 @@ jobs:
           format: table
           exit-code: '1'
           severity: CRITICAL
-      - name: Report HIGH/MEDIUM/LOW & Postgres findings (advisory audit log)
-        if: always()
-        run: |
-          docker pull postgres:16-alpine >/dev/null
-        # Remote runners also inspect HIGH/MEDIUM/LOW & postgres:16-alpine; any accepted exception must follow CI_SECURITY_GATE_REPORT.md
+      - name: Scan Postgres 16 image with Trivy (advisory audit log)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: postgres:16-alpine
+          format: table
+          exit-code: '0'
+          severity: CRITICAL,HIGH
       - name: Repository secret pattern check
         run: |
           ! grep -rnE "(SECRET_KEY|POSTGRES_PASSWORD|private_key)\s*=" apps/ packages/ infrastructure/ \
             --exclude-dir=node_modules --exclude-dir=venv --exclude-dir=tests --exclude-dir=e2e \
             --exclude="*.example" | grep -v "os.environ" | grep -v "_DEV_DEFAULT_" | grep -v "must be set" | grep -v "test_"
+
+  e2e:
+    name: Staging Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: [docker]
+    env:
+      ENVIRONMENT: staging
+      DEBUG: 'false'
+      POSTGRES_USER: racemind
+      POSTGRES_PASSWORD: ci_placeholder_password
+      POSTGRES_DB: racemind_ci
+      SECRET_KEY: ci-ephemeral-hmac-sha256-secret-key-minimum-32-bytes-long
+      WEB_PORT: '8080'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Playwright & Chromium
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start staging containers
+        working-directory: infrastructure/docker
+        run: docker compose up -d --build --wait
+      - name: Seed disposable CI E2E users & Formula 1 context
+        working-directory: infrastructure/docker
+        run: |
+          docker compose exec -T api python -c "
+          from src.database import SessionLocal
+          from src.models.user import User
+          from src.models.core import Championship
+          from src.core.security import get_password_hash
+          db = SessionLocal()
+          if not db.query(User).filter(User.email == 'admin_e2e@racemind.ai').first():
+              db.add(User(email='admin_e2e@racemind.ai', hashed_password=get_password_hash('StagingAdminE2E!123'), full_name='Admin E2E', is_active=True, is_superuser=True))
+          if not db.query(User).filter(User.email == 'user_e2e@racemind.ai').first():
+              db.add(User(email='user_e2e@racemind.ai', hashed_password=get_password_hash('StagingUserE2E!123'), full_name='User E2E', is_active=True, is_superuser=False))
+          if not db.query(Championship).filter(Championship.name == 'Formula 1').first():
+              db.add(Championship(name='Formula 1', short_name='F1', category='Open Wheel', configuration={'tyre_cliff_laps': {'SOFT': 18, 'MEDIUM': 28, 'HARD': 42}}, capabilities=['telemetry', 'strategy', 'live_timing', 'weather'], source='ci_seed'))
+          db.commit()
+          "
+      - name: Run Playwright E2E suite
+        working-directory: apps/web
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+        run: npx playwright test
+      - name: Tear down staging containers
+        if: always()
+        working-directory: infrastructure/docker
+        run: docker compose down -v
