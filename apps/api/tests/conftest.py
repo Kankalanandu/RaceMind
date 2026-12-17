@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from src.api.deps import get_db
+from src.core.rate_limit import auth_rate_limiter
 from src.database import Base
 from src.main import app
 
@@ -44,6 +45,7 @@ def engine():
 
 @pytest.fixture(scope="function")
 def db_session(engine):
+    auth_rate_limiter.reset()
     connection = engine.connect()
     transaction = connection.begin()
     

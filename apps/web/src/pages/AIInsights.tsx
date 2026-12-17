@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, Layers, Activity, Gauge } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+import { getApiBaseUrl } from '../lib/env';
+
+const API_BASE = getApiBaseUrl();
 const getAuthHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}`, 'Content-Type': 'application/json' });
 
 interface MLModel {

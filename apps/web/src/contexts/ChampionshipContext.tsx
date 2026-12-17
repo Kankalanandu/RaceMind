@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { getApiBaseUrl } from '../lib/env';
 
 export interface Championship {
   id: number;
@@ -35,7 +36,7 @@ export const ChampionshipProvider: React.FC<{ children: React.ReactNode }> = ({ 
         const token = localStorage.getItem('token');
         if (!token) return;
         
-        const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
+        const apiBase = getApiBaseUrl();
         const res = await fetch(`${apiBase}/championships`, {
           headers: {
             'Authorization': `Bearer ${token}`

@@ -66,6 +66,21 @@ test('non-admin user journeys, routes, provenance labels, and admin RBAC restric
     await expect(page.locator('body')).toContainText(rc.heading);
   }
 
+  // Verify SPA deep-link page refresh preserves nested client routes without 404
+  await page.goto('/races');
+  await page.reload();
+  await expect(page).toHaveURL(/\/races$/);
+  await expect(page.locator('body')).toContainText(/Race Explorer|Races|Season/i);
+
+  // Verify Live Race WebSocket upgrade never places JWT token in URL query string
+  const wsUrls: string[] = [];
+  page.on('websocket', (ws) => wsUrls.push(ws.url()));
+  await page.goto('/live');
+  await page.waitForTimeout(800);
+  for (const wsUrl of wsUrls) {
+    expect(wsUrl).not.toContain('token=');
+  }
+
   // Provenance distinction checks
   await page.goto('/predictions');
   await expect(page.locator('body')).toContainText(/PREDICTION/i);

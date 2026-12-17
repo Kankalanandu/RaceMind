@@ -40,6 +40,15 @@ def test_cors_preflight_headers(client: TestClient):
     assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
     assert "POST" in response.headers.get("access-control-allow-methods", "")
 
+    disallowed = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert disallowed.headers.get("access-control-allow-origin") is None
+
 
 def test_unauthenticated_request_rejected(client: TestClient):
     """Endpoints requiring authentication must reject unauthenticated requests."""
@@ -166,3 +175,96 @@ def test_jwt_missing_required_claims_rejected(client: TestClient, db_session):
 
     assert client.get("/api/v1/admin/overview", headers={"Authorization": f"Bearer {no_exp}"}).status_code == 401
     assert client.get("/api/v1/admin/overview", headers={"Authorization": f"Bearer {no_sub}"}).status_code == 401
+
+
+
+def test_auth_rate_limiting_login_and_register(client: TestClient, db_session, monkeypatch):
+    """Login and register allow normal requests up to limit and return 429 with Retry-After when exceeded."""
+    from src.core.rate_limit import auth_rate_limiter
+
+    monkeypatch.setattr(settings, "AUTH_RATE_LIMIT_LOGIN_REQUESTS", 3)
+    monkeypatch.setattr(settings, "AUTH_RATE_LIMIT_REGISTER_REQUESTS", 2)
+    monkeypatch.setattr(settings, "AUTH_RATE_LIMIT_WINDOW_SECONDS", 60)
+
+    user = User(
+        email="ratelimit@racemind.ai",
+        hashed_password=get_password_hash("ValidPass123!"),
+        is_active=True,
+        is_superuser=False,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    auth_rate_limiter.reset()
+    # 3 allowed login attempts
+    for idx in range(3):
+        res = client.post("/api/v1/auth/login", data={"username": "ratelimit@racemind.ai", "password": "ValidPass123!"})
+        assert res.status_code == 200, f"Attempt {idx + 1} should succeed"
+
+    # 4th attempt exceeds login limit -> HTTP 429 with Retry-After
+    blocked = client.post("/api/v1/auth/login", data={"username": "ratelimit@racemind.ai", "password": "ValidPass123!"})
+    assert blocked.status_code == 429
+    assert int(blocked.headers.get("Retry-After", "0")) >= 1
+
+    # Simulated process restart clears in-memory state cleanly (documented single-worker behavior)
+    auth_rate_limiter.reset()
+    after_restart = client.post("/api/v1/auth/login", data={"username": "ratelimit@racemind.ai", "password": "ValidPass123!"})
+    assert after_restart.status_code == 200
+
+    # Registration has independent bucket limit (2 allowed, 3rd returns 429)
+    for idx in range(2):
+        r = client.post(
+            "/api/v1/auth/register",
+            json={"email": f"rl_reg_{idx}@racemind.ai", "password": "ValidPassword!123", "full_name": "RL User"},
+        )
+        assert r.status_code == 200
+
+    blocked_reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "rl_reg_2@racemind.ai", "password": "ValidPassword!123", "full_name": "RL User"},
+    )
+    assert blocked_reg.status_code == 429
+    assert int(blocked_reg.headers.get("Retry-After", "0")) >= 1
+
+
+def test_metrics_endpoints_rbac_protection(client: TestClient, db_session):
+    """Operational metrics endpoints reject anonymous (401) and non-admin (403) callers cleanly."""
+    admin = User(email="sec_admin_m@racemind.ai", hashed_password="x", is_active=True, is_superuser=True)
+    regular = User(email="sec_user_m@racemind.ai", hashed_password="x", is_active=True, is_superuser=False)
+    db_session.add_all([admin, regular])
+    db_session.commit()
+
+    user_hdrs = {"Authorization": f"Bearer {create_access_token(subject=regular.email)}"}
+    admin_hdrs = {"Authorization": f"Bearer {create_access_token(subject=admin.email)}"}
+
+    for path in ("/api/v1/metrics", "/api/v1/live/ws-metrics"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=user_hdrs).status_code == 403
+        assert client.get(path, headers=admin_hdrs).status_code == 200
+
+
+def test_database_url_portability_and_remote_ssl_enforcement():
+    """Remote PostgreSQL DSNs enforce sslmode=require while local Postgres remains usable without SSL."""
+    import pytest
+    from racemind_config.settings import AppSettings, normalize_postgres_url
+
+    local_url = normalize_postgres_url("postgres://user:pass@localhost:5432/racemind_db")
+    assert local_url.startswith("postgresql+psycopg2://")
+    assert "sslmode=" not in local_url
+
+    neon_url = normalize_postgres_url("postgres://user:secretpw@ep-demo-pooler.ap-southeast-1.aws.neon.tech/neondb")
+    assert neon_url.startswith("postgresql+psycopg2://")
+    assert "sslmode=require" in neon_url
+
+    with pytest.raises(ValueError) as exc_info:
+        normalize_postgres_url("postgresql://user:supersecretpw123@ep-demo.aws.neon.tech/neondb?sslmode=disable")
+    assert "supersecretpw123" not in str(exc_info.value)
+
+    cfg = AppSettings(
+        ENVIRONMENT="production",
+        SECRET_KEY="a" * 40,
+        DATABASE_URL="postgresql://u:p@ep-pooler.aws.neon.tech/neondb",
+        DIRECT_DATABASE_URL="postgresql://u:p@ep-direct.aws.neon.tech/neondb",
+    )
+    assert "ep-pooler" in cfg.database_url and "sslmode=require" in cfg.database_url
+    assert "ep-direct" in cfg.alembic_database_url and "sslmode=require" in cfg.alembic_database_url

@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Play, AlertOctagon, Zap, CheckCircle2, Activity, Grid, RefreshCw } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+import { getApiBaseUrl } from '../lib/env';
+
+const API_BASE = getApiBaseUrl();
 
 // --- Types ---
 interface StintItem {

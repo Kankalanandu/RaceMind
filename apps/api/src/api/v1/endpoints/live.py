@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from src.api.deps import get_db
+from src.api.deps import get_current_superuser, get_db
 from src.live.connection_manager import connection_manager
 from src.live.event_bus import event_bus
 from src.live.schemas import (
@@ -14,14 +14,15 @@ from src.live.schemas import (
     TimingTowerEntry,
 )
 from src.live.service import live_race_service
+from src.models.user import User
 
 router = APIRouter(prefix="/live", tags=["Live Race Intelligence"])
 
 
 @router.get("/ws-metrics")
-def get_live_ws_metrics():
+def get_live_ws_metrics(current_user: User = Depends(get_current_superuser)):
     """
-    Observability metrics for real-time WebSocket connection manager.
+    Observability metrics for real-time WebSocket connection manager (superuser-restricted).
     """
     return connection_manager.get_metrics()
 

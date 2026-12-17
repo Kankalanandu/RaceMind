@@ -1,0 +1,50 @@
+# Render Free Blueprint for RaceMind Hybrid Zero-Cost Deployment
+# Note: Free Web Services spin down after 15m inactivity (512 MB RAM / 0.1 vCPU).
+# Do NOT add a Render Postgres resource here (Render Free Postgres expires in 30 days).
+# Configure DATABASE_URL externally from Neon Free PostgreSQL with ?sslmode=require,
+# and execute `alembic upgrade head` explicitly against DIRECT_DATABASE_URL prior to rollout.
+services:
+  - type: web
+    name: racemind-api
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeploy: false
+    buildCommand: >-
+      pip install --upgrade pip &&
+      pip install -e ./packages/config &&
+      pip install -e ./packages/schemas &&
+      pip install -e ./apps/api
+    startCommand: cd apps/api && exec uvicorn src.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.7"
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_RECYCLE
+        value: "300"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: OPENF1_BASE_URL
+        value: https://api.openf1.org/v1
+      - key: OPENF1_TIMEOUT_SECONDS
+        value: "15"

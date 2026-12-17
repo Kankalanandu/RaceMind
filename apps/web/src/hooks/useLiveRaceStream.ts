@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { api } from '../lib/api';
+import { getWebSocketUrl } from '../lib/env';
 import type {
   ConnectionStatus,
   LivePitWindowAlert,
@@ -123,34 +124,25 @@ export function useLiveRaceStream({
     setConnectionStatus(reconnectAttemptRef.current > 0 ? 'RECONNECTING' : 'CONNECTING');
 
     const token = localStorage.getItem('token') || '';
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/live?token=${encodeURIComponent(token)}`;
+    if (!token) {
+      setConnectionStatus('POLLING FALLBACK');
+      return;
+    }
+
+    const wsUrl = getWebSocketUrl();
 
     const socket = new WebSocket(wsUrl);
     wsRef.current = socket;
 
     socket.onopen = () => {
       if (!isComponentMounted.current) return;
-      reconnectAttemptRef.current = 0;
-      setConnectionStatus('LIVE');
-
-      // Subscribe to active session with selected driver telemetry
+      // Authenticate via post-connect envelope so JWTs are never exposed in URL query strings
       socket.send(
         JSON.stringify({
-          type: 'subscribe',
-          session_id: sessionId,
-          driver_1: driver1,
-          driver_2: driver2,
+          type: 'authenticate',
+          token,
         })
       );
-
-      // Start ping heartbeat
-      if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
-      heartbeatTimerRef.current = setInterval(() => {
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({ type: 'ping', client_time: Date.now() }));
-        }
-      }, 15000);
     };
 
     socket.onmessage = (event) => {
@@ -163,6 +155,30 @@ export function useLiveRaceStream({
         }
 
         switch (envelope.type) {
+          case 'connection_status': {
+            if (envelope.payload?.authenticated) {
+              reconnectAttemptRef.current = 0;
+              setConnectionStatus('LIVE');
+
+              socket.send(
+                JSON.stringify({
+                  type: 'subscribe',
+                  session_id: sessionId,
+                  driver_1: driver1,
+                  driver_2: driver2,
+                })
+              );
+
+              if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+              heartbeatTimerRef.current = setInterval(() => {
+                if (socket.readyState === WebSocket.OPEN) {
+                  socket.send(JSON.stringify({ type: 'ping', client_time: Date.now() }));
+                }
+              }, 15000);
+            }
+            break;
+          }
+
           case 'initial_snapshot': {
             const p = envelope.payload;
             if (p) {

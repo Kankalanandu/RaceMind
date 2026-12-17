@@ -162,48 +162,79 @@ def seeded_session(db_session: Session) -> RaceSession:
     return race_session
 
 
-def test_ws_rejects_missing_or_invalid_token(client: TestClient):
-    """Connecting with an invalid token via query param must be rejected."""
+def _ws_authenticate(websocket, token: str):
+    """Consume initial connection_status and complete post-connect authenticate handshake."""
+    init_msg = websocket.receive_json()
+    assert init_msg["type"] == "connection_status"
+    assert init_msg["payload"]["authenticated"] is False
+
+    websocket.send_json({"type": "authenticate", "token": token})
+    auth_msg = websocket.receive_json()
+    assert auth_msg["type"] == "connection_status"
+    assert auth_msg["payload"]["status"] == "authenticated"
+    assert auth_msg["payload"]["authenticated"] is True
+    return auth_msg
+
+
+def test_ws_rejects_query_string_token(client: TestClient, auth_token: str):
+    """Query string tokens must be rejected (1008) so JWTs never leak into URLs or proxy logs."""
     with pytest.raises(WebSocketDisconnect) as exc_info:
-        with client.websocket_connect("/ws/live?token=invalid.token.signature"):
+        with client.websocket_connect(f"/ws/live?token={auth_token}"):
             pass
+    assert exc_info.value.code == 1008
+
+
+def test_ws_rejects_missing_or_invalid_token(client: TestClient):
+    """Sending an invalid token in authenticate envelope must return UNAUTHORIZED and close (1008)."""
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect("/ws/live") as websocket:
+            websocket.receive_json()
+            websocket.send_json({"type": "authenticate", "token": "invalid.token.signature"})
+            err = websocket.receive_json()
+            assert err["type"] == "error"
+            assert err["payload"]["code"] == "UNAUTHORIZED"
+            websocket.receive_json()
     assert exc_info.value.code == 1008
 
 
 def test_ws_rejects_expired_token(client: TestClient, auth_user: User):
-    """Connecting with an expired token must be rejected with 1008."""
+    """Authenticating with an expired token must fail with UNAUTHORIZED and close with 1008."""
     expired_token = create_access_token(
         subject=auth_user.email, expires_delta=timedelta(minutes=-30)
     )
     with pytest.raises(WebSocketDisconnect) as exc_info:
-        with client.websocket_connect(f"/ws/live?token={expired_token}"):
-            pass
+        with client.websocket_connect("/ws/live") as websocket:
+            websocket.receive_json()
+            websocket.send_json({"type": "authenticate", "token": expired_token})
+            err = websocket.receive_json()
+            assert err["type"] == "error"
+            assert err["payload"]["code"] == "UNAUTHORIZED"
+            websocket.receive_json()
     assert exc_info.value.code == 1008
 
 
+def test_ws_rejects_unauthenticated_subscribe_and_resync(client: TestClient, seeded_session: RaceSession):
+    """Unauthenticated clients must be blocked from subscribing or fetching snapshots."""
+    with client.websocket_connect("/ws/live") as websocket:
+        websocket.receive_json()  # connected, authenticated=False
+        for msg_type in ("subscribe", "request_snapshot"):
+            websocket.send_json({"type": msg_type, "session_id": seeded_session.id})
+            err = websocket.receive_json()
+            assert err["type"] == "error"
+            assert err["payload"]["code"] == "UNAUTHORIZED"
+
+
 def test_ws_authenticated_connection_success(client: TestClient, auth_token: str):
-    """Connecting with a valid JWT token succeeds and receives connection acknowledgment."""
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        msg = websocket.receive_json()
-        assert msg["type"] == "connection_status"
-        assert msg["payload"]["status"] == "connected"
-        assert msg["payload"]["authenticated"] is True
-        assert msg["payload"]["user_email"] == "ws_tester@racemind.ai"
+    """Connecting without query token and authenticating via envelope succeeds."""
+    with client.websocket_connect("/ws/live") as websocket:
+        auth_msg = _ws_authenticate(websocket, auth_token)
+        assert auth_msg["payload"]["user_email"] == "ws_tester@racemind.ai"
 
 
 def test_ws_post_connection_authentication(client: TestClient, auth_token: str):
     """Connecting without query param and authenticating via message envelope succeeds."""
     with client.websocket_connect("/ws/live") as websocket:
-        init_msg = websocket.receive_json()
-        assert init_msg["type"] == "connection_status"
-        assert init_msg["payload"]["authenticated"] is False
-
-        # Send authenticate message
-        websocket.send_json({"type": "authenticate", "token": auth_token})
-        auth_msg = websocket.receive_json()
-        assert auth_msg["type"] == "connection_status"
-        assert auth_msg["payload"]["status"] == "authenticated"
-        assert auth_msg["payload"]["authenticated"] is True
+        _ws_authenticate(websocket, auth_token)
 
 
 def test_ws_post_connection_invalid_auth(client: TestClient):
@@ -220,8 +251,8 @@ def test_ws_post_connection_invalid_auth(client: TestClient):
 
 def test_ws_ping_pong_heartbeat(client: TestClient, auth_token: str):
     """Ping message triggers pong response with server timestamp."""
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        websocket.receive_json()  # connection_status
+    with client.websocket_connect("/ws/live") as websocket:
+        _ws_authenticate(websocket, auth_token)
         websocket.send_json({"type": "ping", "client_time": 99999})
         pong = websocket.receive_json()
         assert pong["type"] == "pong"
@@ -233,8 +264,8 @@ def test_ws_subscribe_and_initial_snapshot(
     client: TestClient, auth_token: str, seeded_session: RaceSession
 ):
     """Subscribing to a session immediately returns a complete initial snapshot."""
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        websocket.receive_json()  # connection_status
+    with client.websocket_connect("/ws/live") as websocket:
+        _ws_authenticate(websocket, auth_token)
         websocket.send_json(
             {
                 "type": "subscribe",
@@ -257,8 +288,8 @@ def test_ws_subscribe_and_initial_snapshot(
 
 def test_ws_subscribe_nonexistent_session(client: TestClient, auth_token: str):
     """Subscribing to an unknown session ID returns SESSION_NOT_FOUND error."""
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        websocket.receive_json()
+    with client.websocket_connect("/ws/live") as websocket:
+        _ws_authenticate(websocket, auth_token)
         websocket.send_json({"type": "subscribe", "session_id": 999999})
         err = websocket.receive_json()
         assert err["type"] == "error"
@@ -269,8 +300,8 @@ def test_ws_broadcast_on_session_tick(
     client: TestClient, auth_token: str, seeded_session: RaceSession
 ):
     """Replay tick on session publishes real-time broadcast envelopes to subscribed client."""
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        websocket.receive_json()  # ack
+    with client.websocket_connect("/ws/live") as websocket:
+        _ws_authenticate(websocket, auth_token)
         websocket.send_json({"type": "subscribe", "session_id": seeded_session.id})
         _ = websocket.receive_json()  # initial_snapshot
 
@@ -317,9 +348,23 @@ def test_ws_backpressure_and_queue_drop():
     asyncio.run(run_test())
 
 
-def test_ws_metrics_endpoint(client: TestClient, auth_token: str):
-    """Verify WebSocket metrics endpoint returns operational telemetry."""
-    res = client.get("/api/v1/live/ws-metrics")
+def test_ws_metrics_endpoint(client: TestClient, auth_token: str, db_session: Session):
+    """Verify WebSocket and system metrics endpoints enforce superuser RBAC."""
+    assert client.get("/api/v1/live/ws-metrics").status_code == 401
+    assert client.get("/api/v1/live/ws-metrics", headers={"Authorization": f"Bearer {auth_token}"}).status_code == 403
+
+    admin = User(
+        email="ws_admin_metrics@racemind.ai",
+        hashed_password="hashedpassword123",
+        full_name="WS Admin",
+        is_active=True,
+        is_superuser=True,
+    )
+    db_session.add(admin)
+    db_session.commit()
+    admin_headers = {"Authorization": f"Bearer {create_access_token(subject=admin.email)}"}
+
+    res = client.get("/api/v1/live/ws-metrics", headers=admin_headers)
     assert res.status_code == 200
     metrics = res.json()
     assert "total_connections_attempted" in metrics
@@ -328,7 +373,7 @@ def test_ws_metrics_endpoint(client: TestClient, auth_token: str):
     assert "dropped_messages" in metrics
 
     # Also verify system metrics includes websocket
-    sys_res = client.get("/api/v1/metrics")
+    sys_res = client.get("/api/v1/metrics", headers=admin_headers)
     assert sys_res.status_code == 200
     assert "websocket" in sys_res.json()
 
@@ -341,8 +386,8 @@ def test_ws_session_scoping(
 
     from src.live.event_bus import event_bus
 
-    with client.websocket_connect(f"/ws/live?token={auth_token}") as websocket:
-        websocket.receive_json()  # connection_status
+    with client.websocket_connect("/ws/live") as websocket:
+        _ws_authenticate(websocket, auth_token)
         websocket.send_json({"type": "subscribe", "session_id": seeded_session.id})
         _ = websocket.receive_json()  # initial_snapshot
 

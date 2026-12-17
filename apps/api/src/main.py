@@ -10,12 +10,13 @@ from racemind_schemas import HealthResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from src.api.deps import get_db
+from src.api.deps import get_current_superuser, get_db
 from src.api.v1.api import api_router
 from src.core.middleware import RequestIDMiddleware
 from src.database import engine
 from src.live.connection_manager import connection_manager
 from src.live.ws_endpoint import router as ws_router
+from src.models.user import User
 
 # Configure structured timestamped logging
 logging.basicConfig(
@@ -148,9 +149,9 @@ def readiness_check(db: Session = Depends(get_db)):
 
 
 @app.get("/api/v1/metrics")
-def get_metrics():
+def get_metrics(current_user: User = Depends(get_current_superuser)):
     """
-    Runtime observability metrics for platform monitoring.
+    Runtime observability metrics for platform monitoring (superuser-restricted).
     """
     total = request_stats["total_requests"]
     uptime_seconds = time.time() - request_stats["started_at"]

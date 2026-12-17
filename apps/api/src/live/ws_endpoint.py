@@ -55,31 +55,59 @@ async def send_direct_envelope(websocket: WebSocket, envelope: WebSocketEnvelope
         await connection_manager.enqueue_message(client, envelope)
 
 
+def _build_snapshot_envelope(
+    db: Session,
+    session_id: int,
+    driver_1: Optional[str],
+    driver_2: Optional[str],
+) -> WebSocketEnvelope:
+    """Assemble the initial/resync telemetry snapshot envelope for an authenticated subscriber."""
+    d1 = driver_1 or "VER"
+    d2 = driver_2 or "HAM"
+    state = live_race_service.get_session_state(db, session_id)
+    timing = live_race_service.get_timing_tower(db, session_id)
+    race_ctrl = live_race_service.get_race_control(db, session_id)
+    pit = live_race_service.get_pit_alerts(db, session_id)
+    telem = live_race_service.get_telemetry_comparison(
+        db, session_id=session_id, driver_1_code=d1, driver_2_code=d2
+    )
+    return WebSocketEnvelope(
+        type=WSEventType.INITIAL_SNAPSHOT.value,
+        session_id=session_id,
+        sequence=event_bus.get_current_sequence(session_id),
+        payload={
+            "session_id": session_id,
+            "session_state": state.model_dump(),
+            "timing_tower": [t.model_dump() for t in timing],
+            "race_control": [rc.model_dump() for rc in race_ctrl],
+            "pit_alerts": [p.model_dump() for p in pit],
+            "telemetry": telem.model_dump(),
+        },
+    )
+
+
 @router.websocket("/ws/live")
 async def websocket_live_endpoint(websocket: WebSocket, db: Session = Depends(get_db)):
     connection_manager.stats["total_connections_attempted"] += 1
-    token = websocket.query_params.get("token")
 
-    user_info = None
-    if token:
-        user_info = authenticate_token(token, db=db)
-        if not user_info:
-            connection_manager.stats["rejected_connections"] += 1
-            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-            return
+    # Reject JWTs supplied via URL query string to prevent exposure in access logs or browser history.
+    if websocket.query_params.get("token") is not None:
+        connection_manager.stats["rejected_connections"] += 1
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason="Query string token authentication is disabled; send an authenticate message",
+        )
+        return
 
     await websocket.accept()
 
-    user_id = user_info[0] if user_info else None
-    user_email = user_info[1] if user_info else None
-
     client = await connection_manager.register_connection(
         websocket=websocket,
-        user_id=user_id,
-        user_email=user_email,
+        user_id=None,
+        user_email=None,
     )
 
-    # Send initial connection acknowledgment
+    # Send initial connection acknowledgment awaiting post-connect authenticate frame
     ack_envelope = WebSocketEnvelope(
         type=WSEventType.CONNECTION_STATUS.value,
         payload={
@@ -107,7 +135,7 @@ async def websocket_live_endpoint(websocket: WebSocket, db: Session = Depends(ge
                 await send_direct_envelope(websocket, err_envelope)
                 continue
 
-            # 1. Authenticate message (for clients that did not authenticate via query param)
+            # 1. Authenticate message (post-connect handshake; token never placed in URL)
             if msg.type == "authenticate":
                 if not msg.token:
                     err_envelope = WebSocketEnvelope(
@@ -157,14 +185,14 @@ async def websocket_live_endpoint(websocket: WebSocket, db: Session = Depends(ge
                 )
                 await send_direct_envelope(websocket, pong_envelope)
 
-            # 3. Subscribe to session
-            elif msg.type == "subscribe":
+            # 3. Subscribe / Request snapshot (requires authenticated client)
+            elif msg.type in {"subscribe", "request_snapshot"}:
                 if not client.authenticated:
                     err_envelope = WebSocketEnvelope(
                         type=WSEventType.ERROR.value,
                         payload={
                             "code": WSErrorCode.UNAUTHORIZED.value,
-                            "message": "Authentication required to subscribe",
+                            "message": f"Authentication required for {msg.type}",
                         },
                     )
                     await send_direct_envelope(websocket, err_envelope)
@@ -175,7 +203,7 @@ async def websocket_live_endpoint(websocket: WebSocket, db: Session = Depends(ge
                         type=WSEventType.ERROR.value,
                         payload={
                             "code": WSErrorCode.INVALID_PAYLOAD.value,
-                            "message": "session_id required for subscription",
+                            "message": f"session_id required for {msg.type}",
                         },
                     )
                     await send_direct_envelope(websocket, err_envelope)
@@ -193,73 +221,26 @@ async def websocket_live_endpoint(websocket: WebSocket, db: Session = Depends(ge
                     await send_direct_envelope(websocket, err_envelope)
                     continue
 
-                # Register subscription
-                await connection_manager.subscribe(websocket, msg.session_id)
+                if msg.type == "subscribe":
+                    await connection_manager.subscribe(websocket, msg.session_id)
 
-                # Build & dispatch initial snapshot immediately
-                state = live_race_service.get_session_state(db, msg.session_id)
-                timing = live_race_service.get_timing_tower(db, msg.session_id)
-                race_ctrl = live_race_service.get_race_control(db, msg.session_id)
-                pit = live_race_service.get_pit_alerts(db, msg.session_id)
-                
-                d1 = msg.driver_1 or "VER"
-                d2 = msg.driver_2 or "HAM"
-                telem = live_race_service.get_telemetry_comparison(
-                    db, session_id=msg.session_id, driver_1_code=d1, driver_2_code=d2
-                )
-
-                snapshot_payload = {
-                    "session_id": msg.session_id,
-                    "session_state": state.model_dump(),
-                    "timing_tower": [t.model_dump() for t in timing],
-                    "race_control": [rc.model_dump() for rc in race_ctrl],
-                    "pit_alerts": [p.model_dump() for p in pit],
-                    "telemetry": telem.model_dump(),
-                }
-
-                snapshot_envelope = WebSocketEnvelope(
-                    type=WSEventType.INITIAL_SNAPSHOT.value,
+                snapshot_envelope = _build_snapshot_envelope(
+                    db=db,
                     session_id=msg.session_id,
-                    sequence=event_bus.get_current_sequence(msg.session_id),
-                    payload=snapshot_payload,
+                    driver_1=msg.driver_1,
+                    driver_2=msg.driver_2,
                 )
                 await send_direct_envelope(websocket, snapshot_envelope)
 
             # 4. Unsubscribe
             elif msg.type == "unsubscribe":
+                if not client.authenticated:
+                    continue
                 if msg.session_id:
                     await connection_manager.unsubscribe(websocket, msg.session_id)
-
-            # 5. Request fresh snapshot (resync)
-            elif msg.type == "request_snapshot":
-                if client.authenticated and msg.session_id:
-                    state = live_race_service.get_session_state(db, msg.session_id)
-                    timing = live_race_service.get_timing_tower(db, msg.session_id)
-                    race_ctrl = live_race_service.get_race_control(db, msg.session_id)
-                    pit = live_race_service.get_pit_alerts(db, msg.session_id)
-                    d1 = msg.driver_1 or "VER"
-                    d2 = msg.driver_2 or "HAM"
-                    telem = live_race_service.get_telemetry_comparison(
-                        db, session_id=msg.session_id, driver_1_code=d1, driver_2_code=d2
-                    )
-                    snapshot_payload = {
-                        "session_id": msg.session_id,
-                        "session_state": state.model_dump(),
-                        "timing_tower": [t.model_dump() for t in timing],
-                        "race_control": [rc.model_dump() for rc in race_ctrl],
-                        "pit_alerts": [p.model_dump() for p in pit],
-                        "telemetry": telem.model_dump(),
-                    }
-                    snapshot_envelope = WebSocketEnvelope(
-                        type=WSEventType.INITIAL_SNAPSHOT.value,
-                        session_id=msg.session_id,
-                        sequence=event_bus.get_current_sequence(msg.session_id),
-                        payload=snapshot_payload,
-                    )
-                    await send_direct_envelope(websocket, snapshot_envelope)
 
     except WebSocketDisconnect:
         await connection_manager.disconnect(websocket)
     except Exception as exc:
-        logger.error(f"WebSocket client error: {exc}")
+        logger.error("WebSocket client error: %s", type(exc).__name__)
         await connection_manager.disconnect(websocket)

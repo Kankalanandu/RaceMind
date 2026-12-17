@@ -3,6 +3,9 @@ Phase 10 Reliability Tests — Deep Health Probes, Metrics Tracking, Input Valid
 """
 from fastapi.testclient import TestClient
 
+from src.core.security import create_access_token
+from src.models.user import User
+
 
 def test_deep_health_probe(client: TestClient):
     """Verify deep health check probes database connectivity and components."""
@@ -15,13 +18,25 @@ def test_deep_health_probe(client: TestClient):
     assert data["components"]["database"] == "healthy"
 
 
-def test_runtime_metrics_tracking(client: TestClient):
-    """Verify runtime observability endpoint exports metrics."""
+def test_runtime_metrics_tracking(client: TestClient, db_session):
+    """Verify runtime observability endpoint requires superuser auth and exports metrics."""
+    assert client.get("/api/v1/metrics").status_code == 401
+
+    admin = User(
+        email="metrics_admin@racemind.ai",
+        hashed_password="hashed_dummy_password",
+        is_active=True,
+        is_superuser=True,
+    )
+    db_session.add(admin)
+    db_session.commit()
+    token = create_access_token(subject=admin.email)
+
     # Issue requests
     client.get("/api/v1/health")
     client.get("/api/v1/health")
 
-    response = client.get("/api/v1/metrics")
+    response = client.get("/api/v1/metrics", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     data = response.json()
     assert data["total_requests"] >= 2
