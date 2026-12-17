@@ -1,0 +1,98 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: "1.0"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-racemind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production environment}
+      POSTGRES_DB: ${POSTGRES_DB:-racemind_prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-racemind} -d ${POSTGRES_DB:-racemind_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - racemind_internal
+
+  api:
+    image: ${RACEMIND_REGISTRY:-racemind}/racemind-api:${RACEMIND_VERSION:?RACEMIND_VERSION must be set (do not use bare latest)}
+    build:
+      context: ../../
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    mem_limit: 1536m
+    cpus: "1.5"
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-racemind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production environment}
+      POSTGRES_DB: ${POSTGRES_DB:-racemind_prod}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in production environment}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be explicitly configured}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?TRUSTED_HOSTS must be explicitly configured}
+    # Preserves single-worker Uvicorn (--workers 1) from apps/api/Dockerfile for in-memory WebSocket consistency
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/v1/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 25s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - racemind_internal
+
+  web:
+    image: ${RACEMIND_REGISTRY:-racemind}/racemind-web:${RACEMIND_VERSION:?RACEMIND_VERSION must be set (do not use bare latest)}
+    build:
+      context: ../../
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.5"
+    ports:
+      # Bind localhost by default so TLS-terminating reverse proxy sits in front; override WEB_BIND_IP if direct bind is required
+      - "${WEB_BIND_IP:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - racemind_internal
+
+volumes:
+  postgres_data:
+
+networks:
+  racemind_internal:
+    driver: bridge

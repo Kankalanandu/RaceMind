@@ -17,7 +17,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY apps/api/pyproject.toml /app/apps/api/
 COPY packages /app/packages/
 
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+RUN pip install --no-cache-dir --upgrade "pip>=26.3" "setuptools>=84.1.0" wheel \
     && pip install --no-cache-dir -e /app/packages/config \
     && pip install --no-cache-dir -e /app/packages/schemas \
     && pip install --no-cache-dir -e /app/apps/api
@@ -32,7 +32,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONPATH="/app/apps/api"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     && rm -rf /var/lib/apt/lists/*

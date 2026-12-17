@@ -13,11 +13,15 @@ from sqlalchemy.orm import Session
 from src.api.deps import get_db
 from src.api.v1.api import api_router
 from src.core.middleware import RequestIDMiddleware
+from src.database import engine
 from src.live.connection_manager import connection_manager
 from src.live.ws_endpoint import router as ws_router
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Configure structured timestamped logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
 logger = logging.getLogger("racemind.api")
 
 _is_restricted_env = settings.ENVIRONMENT in {"staging", "production"} and not settings.DEBUG
@@ -64,6 +68,9 @@ async def security_headers_middleware(request: Request, call_next):
 request_stats = {
     "total_requests": 0,
     "error_count": 0,
+    "client_error_count": 0,
+    "total_latency_ms": 0.0,
+    "max_latency_ms": 0.0,
     "started_at": time.time(),
 }
 
@@ -71,12 +78,23 @@ request_stats = {
 @app.middleware("http")
 async def metrics_middleware(request: Request, call_next):
     request_stats["total_requests"] += 1
+    req_start = time.perf_counter()
     try:
         response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+        request_stats["total_latency_ms"] += elapsed_ms
+        if elapsed_ms > request_stats["max_latency_ms"]:
+            request_stats["max_latency_ms"] = elapsed_ms
         if response.status_code >= 500:
             request_stats["error_count"] += 1
+        elif response.status_code >= 400:
+            request_stats["client_error_count"] += 1
         return response
     except Exception:
+        elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+        request_stats["total_latency_ms"] += elapsed_ms
+        if elapsed_ms > request_stats["max_latency_ms"]:
+            request_stats["max_latency_ms"] = elapsed_ms
         request_stats["error_count"] += 1
         raise
 
@@ -134,13 +152,32 @@ def get_metrics():
     """
     Runtime observability metrics for platform monitoring.
     """
+    total = request_stats["total_requests"]
     uptime_seconds = time.time() - request_stats["started_at"]
+    avg_latency_ms = round(request_stats["total_latency_ms"] / total, 2) if total > 0 else 0.0
+    error_rate_pct = round((request_stats["error_count"] / total) * 100.0, 2) if total > 0 else 0.0
+
+    pool_metrics = {"dialect": engine.dialect.name}
+    if hasattr(engine.pool, "size") and hasattr(engine.pool, "checkedout"):
+        pool_metrics.update(
+            {
+                "size": engine.pool.size(),
+                "checked_out": engine.pool.checkedout(),
+                "overflow": engine.pool.overflow(),
+            }
+        )
+
     return {
-        "total_requests": request_stats["total_requests"],
+        "total_requests": total,
         "error_count": request_stats["error_count"],
+        "client_error_count": request_stats["client_error_count"],
+        "error_rate_pct": error_rate_pct,
+        "avg_latency_ms": avg_latency_ms,
+        "max_latency_ms": round(request_stats["max_latency_ms"], 2),
         "uptime_seconds": round(uptime_seconds, 2),
         "environment": settings.ENVIRONMENT,
         "api_version": "0.1.0",
+        "database_pool": pool_metrics,
         "websocket": connection_manager.get_metrics(),
     }
 

@@ -9,8 +9,8 @@ RUN npm ci
 COPY apps/web/ ./
 RUN npm run build
 
-# Non-root production runtime with unprivileged Nginx (port 8080)
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Non-root production runtime with maintained unprivileged Nginx (port 8080, Alpine 3.24)
+FROM nginxinc/nginx-unprivileged:stable-alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
