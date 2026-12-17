@@ -9,8 +9,11 @@ RUN npm ci
 COPY apps/web/ ./
 RUN npm run build
 
-# Non-root production runtime with maintained unprivileged Nginx (port 8080, Alpine 3.24)
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# Non-root production runtime with maintained unprivileged Nginx (port 8080, patched Alpine 3.23)
+FROM nginxinc/nginx-unprivileged:alpine3.23
+USER root
+RUN apk upgrade --no-cache
+USER 101
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf

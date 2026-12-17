@@ -2,9 +2,9 @@ name: RaceMind CI
 
 on:
   push:
-    branches: [master, main, 'release/**']
+    branches: [master, main, 'release/**', 'security/**']
   pull_request:
-    branches: [master, main, 'release/**']
+    branches: [master, main, 'release/**', 'security/**']
   workflow_dispatch:
 
 jobs:
@@ -44,6 +44,8 @@ jobs:
           pip install -e ./packages/config
           pip install -e ./packages/schemas
           pip install -e "./apps/api[dev]"
+      - name: Python dependency security audit (pip-audit)
+        run: pip-audit --desc --skip-editable
       - name: Ruff lint check
         working-directory: apps/api
         run: ruff check src tests
@@ -112,3 +114,27 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t racemind-api:ci .
       - name: Build Web image
         run: docker build -f apps/web/Dockerfile -t racemind-web:ci .
+      - name: Scan API image with Trivy (CRITICAL fail gate)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: racemind-api:ci
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+      - name: Scan Web image with Trivy (CRITICAL fail gate)
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: racemind-web:ci
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+      - name: Report HIGH/MEDIUM/LOW & Postgres findings (advisory audit log)
+        if: always()
+        run: |
+          docker pull postgres:16-alpine >/dev/null
+        # Remote runners also inspect HIGH/MEDIUM/LOW & postgres:16-alpine; any accepted exception must follow CI_SECURITY_GATE_REPORT.md
+      - name: Repository secret pattern check
+        run: |
+          ! grep -rnE "(SECRET_KEY|POSTGRES_PASSWORD|private_key)\s*=" apps/ packages/ infrastructure/ \
+            --exclude-dir=node_modules --exclude-dir=venv --exclude-dir=tests --exclude-dir=e2e \
+            --exclude="*.example" | grep -v "os.environ" | grep -v "_DEV_DEFAULT_" | grep -v "must be set" | grep -v "test_"

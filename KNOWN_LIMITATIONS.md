@@ -1,25 +1,21 @@
-# Known Limitations — RaceMind (`v1.0.0` Release Preparation)
+# Known Limitations & Security Exceptions — RaceMind (`v1.0.0` Gate)
 
 **Date:** 2026-12-17  
-**Baseline Release Candidate:** `v1.0.0-rc1` (`cf5974e`)
+**Branch:** `security/v1.0.0-remediation` (`v1.0.0-rc1` @ `cf5974e` & `aa89f67` preserved)
 
-The following limitations are verified, documented, and require explicit acceptance under **Option B — Release Approval Recommended With Accepted Limitations**:
-
-1. **Single-Worker WebSocket State (`--workers 1`)**: [`LiveRaceService`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/src/live/service.py), [`LiveConnectionManager`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/src/live/connection_manager.py), and [`LiveEventBus`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/src/live/event_bus.py) maintain connection registries, replay clocks, and sequence counters in process memory. [`apps/api/Dockerfile`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/Dockerfile) pins `--workers 1`; horizontal scaling or `--workers > 1` must NOT be enabled until backed by shared pub/sub and state (see [`WEBSOCKET_PRODUCTION_READINESS.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/WEBSOCKET_PRODUCTION_READINESS.md)).
-2. **`F2Adapter` and `WECAdapter` Coverage**: `F2Adapter` and `WECAdapter` implement provider contracts only; live external ingestion is supported strictly for `OpenF1` (Formula 1) and the explicitly provenance-labeled `DemoAdapter`.
-3. **Remote GitHub Actions CI Not Executed**: No Git remote is configured locally (`git remote -v` empty), so [`.github/workflows/ci.yml`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/.github/workflows/ci.yml) is **BLOCKED — REMOTE CI NOT EXECUTED** (all constituent checks passed locally). Playwright E2E and `pip-audit` are executed locally rather than as gated remote CI workflow jobs.
-4. **Python Dependency Residual Advisories (`python-jose` / `ecdsa`)**: `pip-audit` reports `PYSEC-2026-4298` (`python-jose==3.5.0`) and `PYSEC-2026-1325` (`ecdsa==0.19.2`), neither of which currently has an upstream fix. RaceMind is unaffected at runtime because JWT operations strictly enforce symmetric `HS256` (`algorithms=[settings.ALGORITHM]`) with >=32-byte `SECRET_KEY`. Planned post-`v1.0.0` migration to `PyJWT >= 2.15.0` is documented in [`DEPENDENCY_SECURITY_AUDIT.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/DEPENDENCY_SECURITY_AUDIT.md).
-5. **Container OS-Layer CVE Scanning**: No local container vulnerability scanner (`trivy`, `grype`, `docker-scout`) was installed, so base image OS layers (`python:3.13-slim`, `nginxinc/nginx-unprivileged:1.27-alpine`, `postgres:16-alpine`) are pinned to minor/major tags rather than SHA256 digests and OS-layer CVE scanning is **NOT VERIFIED**.
-6. **Host Windows PostgreSQL `19.0` vs. Containerized PostgreSQL `16.16`**: Staging and tests validate against `postgres:16-alpine` (`16.16`); host `postgresql-x64-19` authentication remains untested and unused by the Docker deployment stack.
-7. **Frontend Token Storage & Non-Blocking Oxlint Advisories**:
-   - Bearer JWT is stored in `localStorage` (`apps/web/src/lib/api.ts`), relying on CSP/security headers and `ACCESS_TOKEN_EXPIRE_MINUTES=30`.
-   - `oxlint` reports `0 errors` and `16` non-blocking warnings (`15` React Compiler `set-state-in-effect` advisories and `1` `only-export-components` Fast Refresh advisory in `ChampionshipContext.tsx`).
-8. **Release Tag Pending Authorization**: Prepared changes will be committed on release branch `release/v1.0.0-prep`; creating tag `v1.0.0`, pushing to remote, and deploying to production remain held pending explicit operator authorization.
+1. **Single-Worker WebSocket State (`--workers 1`):** `LiveConnectionManager`, `LiveEventBus`, and live replay clocks maintain state in process memory. Horizontal scaling / `--workers > 1` remains disabled until backed by external pub/sub post-`v1.0.0` ([`WEBSOCKET_PRODUCTION_READINESS.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/WEBSOCKET_PRODUCTION_READINESS.md)).
+2. **`F2Adapter` and `WECAdapter` Provider Contracts Only:** External live ingestion supports `OpenF1` (Formula 1) and explicitly labeled `DemoAdapter`; `F2Adapter` and `WECAdapter` return empty lists cleanly.
+3. **Remote GitHub Actions CI & Git Remote Pending:** No Git remote is configured locally (`git remote -v` empty), so remote CI execution in `.github/workflows/ci.yml` is **BLOCKED** pending repository setup and push authorization.
+4. **Unfixed Upstream Debian `13.8` & Base SBOM Metadata (`racemind-api`):** Trivy reports `57` HIGH OS CVEs with `FixedVersion = ""` in upstream Debian `trixie` (`util-linux`, `curl`, `libsqlite3`, `krb5`, `ncurses`, `systemd`, `dpkg`, `libacl1`, `perl-base`) plus `5` HIGH `PkgPath=None` entries (`setuptools 70.3.0`, `urllib3 2.7.0`, `msgpack 1.1.2`) from `python:3.13-slim`'s upstream SBOM metadata (`pip-audit` shows **`0`** vulnerabilities in runtime `/opt/venv`). Formal exception tracking in [`CI_SECURITY_GATE_REPORT.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/CI_SECURITY_GATE_REPORT.md).
+5. **Upstream `postgres:16-alpine` `gosu` Binary Findings:** `CVE-2025-68121` (`CRITICAL`, `crypto/tls` resumption) + `30` `HIGH` Go `stdlib v1.24.6` advisories reside solely inside `/usr/local/bin/gosu` (`NOT EXPLOITABLE WITH EVIDENCE`: PID 1 UID-switch helper with zero network/TLS I/O on internal network; inapplicable if deploying Managed PostgreSQL 16).
+6. **Edge TLS Proxy, HSTS/CSP & Auth Rate Limiting Pending Infrastructure:** Application containers expect an upstream TLS 1.2/1.3 reverse proxy/LB handling `https://`/`wss://`, `Strict-Transport-Security`, CSP, `/api/v1/auth/*` IP rate limiting, and `/api/v1/metrics` IP restriction ([`PRODUCTION_SECURITY_PLAN.md`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/PRODUCTION_SECURITY_PLAN.md)).
+7. **Frontend Token Storage & Non-Blocking Oxlint Advisories:** Bearer JWT uses browser `localStorage` (`ACCESS_TOKEN_EXPIRE_MINUTES=30`); `oxlint` reports `0` errors and `16` non-blocking React advisories (`42` files).
+8. **Host Windows PostgreSQL `19.0`:** Untested and unused; production target is containerized or managed PostgreSQL `16`.
 
 ---
 
-## Resolved Since Phase 19
+## Resolved in Phase 22 (Removed from Limitations)
 
-- **OpenF1 HTTP `429` / `503` Retry & Timeout Hardening**: Resolved in Phase 20 via [`OpenF1Adapter._request_json`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/api/src/ingestion/providers/openf1.py) (`11/11` reliability tests + live probe).
-- **Web-to-API Gateway Outage Probe (`504`/`502`)**: Resolved and verified in Phase 20 (`proxy_connect_timeout 5s` in [`apps/web/nginx.conf`](file:///C:/Users/kanka/.gemini/antigravity/scratch/racemind/apps/web/nginx.conf), failing fast on API stop and recovering cleanly on `start api`).
-- **Python `pip-audit` Execution & Remediation**: Resolved in Phase 20 (`pip-audit` executed; `25` findings reduced to `3` non-exploitable upstream advisories).
+- **`python-jose==3.5.0` & `ecdsa==0.19.2` Advisories:** Eliminated cleanly via `PyJWT 2.15.1` migration (`pip-audit = 0`).
+- **Frontend/Nginx Image Vulnerabilities (`126` -> `0`):** Eliminated via `nginxinc/nginx-unprivileged:alpine3.23` (`apk upgrade --no-cache`, `USER 101`).
+- **Container Image CVE Scanning:** Executed and verified via Trivy `v0.77.0` + CycloneDX SBOM export.

@@ -2,8 +2,9 @@ import json
 import logging
 from typing import Optional
 
+import jwt
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 from racemind_config import settings
 from sqlalchemy.orm import Session
 
@@ -31,12 +32,15 @@ def authenticate_token(token: str, db: Session) -> Optional[tuple[int, str]]:
     """
     try:
         payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub"]},
         )
         email: str = payload.get("sub")
         if not email:
             return None
-    except (JWTError, Exception):
+    except (InvalidTokenError, Exception):
         return None
 
     user = user_repo.get_by_email(db, email=email)

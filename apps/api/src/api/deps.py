@@ -1,7 +1,8 @@
 from typing import Generator
 
+import jwt
 from fastapi import Depends
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 from pydantic import ValidationError
 from racemind_config import settings
 from racemind_schemas import TokenData
@@ -26,13 +27,16 @@ def get_current_user(
 ) -> User:
     try:
         payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub"]},
         )
         email: str = payload.get("sub")
         if email is None:
             raise UnauthorizedError("Invalid token payload")
         token_data = TokenData(email=email)
-    except (JWTError, ValidationError):
+    except (InvalidTokenError, ValidationError):
         raise UnauthorizedError("Could not validate credentials")
     
     user = user_repo.get_by_email(db, email=token_data.email)
